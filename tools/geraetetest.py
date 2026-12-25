@@ -127,6 +127,9 @@ def diagnose():
     """Beim Scheitern alles Nützliche ins Protokoll, Bilder allein helfen dort nicht."""
     print("--- Vordergrund:", sh("dumpsys activity activities | grep -m3 -E 'ResumedActivity|mFocusedApp'", check=False).strip())
     print("--- Elemente:", [(n.get("class", "").split(".")[-1], label(n)) for n in nodes()][:80])
+    events = adb("logcat", "-b", "events", "-d", check=False, timeout=60).splitlines()
+    print("--- Ereignisse:")
+    print("\n".join([l for l in events if PKG in l and re.search(r"wm_on_(create|destroy)|wm_relaunch|am_proc_(died|start)|am_kill|am_crash|configuration", l)][-25:]))
     log = adb("logcat", "-d", check=False, timeout=60).splitlines()
     print("--- Log:")
     print("\n".join([l for l in log if re.search(r"FATAL|chromium|schlummr|died|crash|lowmemory|lmkd|onBackPressed|WindowOnBack", l) and not re.search(r"ApkAssets|AppsFilter|nativeloader", l)][-70:]))
@@ -239,6 +242,16 @@ for i in range(6):
     sh("input keyevent 4")
     until(f"Zurück verlässt die App statt das Blatt zu schließen (Durchgang {i + 1})", lambda: not any("ml eintragen" in label(n) for n in nodes()), 10)
     assert PKG in sh("dumpsys activity activities | grep -m1 -E 'ResumedActivity'"), f"App im Hintergrund, Durchgang {i + 1}"
+
+step("Offene Eingaben überstehen Systemänderungen")
+tap("^Brei")
+find("Was gab es")
+for change in ("cmd uimode night yes", "settings put system font_scale 1.15", "wm density 460", "cmd uimode night no", "settings put system font_scale 1.0", "wm density reset"):
+    sh(change)
+    time.sleep(1.5)
+find("Was gab es", 10)
+sh("input keyevent 4")
+find("wach seit")
 
 step("Update mit falscher Prüfsumme wird abgelehnt")
 find("Version 0.9.0 ist da")
