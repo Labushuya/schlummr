@@ -79,9 +79,9 @@ Der [Gerätetest](.github/workflows/geraetetest.yml) startet die App im Emulator
 ### Neue Version veröffentlichen
 
 1. `appVersion` in `gradle.properties` nach [SemVer](https://semver.org/lang/de/) erhöhen und den Abschnitt in [CHANGELOG.md](CHANGELOG.md) schreiben. Er erscheint auch in der App.
-2. Tag `vX.Y.Z` pushen. GitHub Actions prüft, baut, signiert und veröffentlicht. Alle installierten Apps finden das Update dann von selbst.
+2. Unter Actions, [Release](https://github.com/Labushuya/schlummr/actions/workflows/release.yml), auf „Run workflow“ drücken oder den Tag `vX.Y.Z` pushen. GitHub prüft, baut, signiert und veröffentlicht. Alle installierten Apps finden das Update dann von selbst.
 
-Einmalig nötig sind vier Repository-Secrets für die Signatur: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Wo Schlüssel hingehören, steht in [SECURITY.md](SECURITY.md).
+Einmalig nötig sind vier [Repository-Secrets](https://github.com/Labushuya/schlummr/settings/secrets/actions) für die Signatur: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Wo Schlüssel hingehören, steht in [SECURITY.md](SECURITY.md).
 
 ## Lizenz
 

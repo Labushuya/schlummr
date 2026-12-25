@@ -146,6 +146,8 @@ class MainActivity : Activity() {
     fun isDark(config: Configuration = resources.configuration): Boolean =
         config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
+    // Ab Android 13 übernimmt der OnBackInvokedCallback aus onCreate, hier geht es nur um ältere Versionen.
+    @SuppressLint("GestureBackNavigation")
     @Deprecated("Nur für Android 12 und älter")
     override fun onBackPressed() = back()
 

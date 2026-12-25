@@ -34,5 +34,5 @@ Vor größeren Änderungen `docs/KONZEPT.md` lesen, bei Zahlen `docs/QUELLEN.md`
 - Strikt SemVer: Fehlerbehebung Z, neue Funktion Y, Bruch mit alten Daten X.
 - Einzige Quelle ist `appVersion` in `gradle.properties`, `versionCode = X*10000 + Y*100 + Z`.
 - Jede Version bekommt einen Abschnitt in `CHANGELOG.md`, in Alltagssprache. Er wird Release-Text und erscheint in der App.
-- Release über Tag `vX.Y.Z`. Die APK muss `schlummr-vX.Y.Z.apk` heißen, sonst findet der Updater sie nicht.
+- Release über den Workflow „Release“ (Knopf oder Tag `vX.Y.Z`). Die APK muss `schlummr-vX.Y.Z.apk` heißen, sonst findet der Updater sie nicht.
 - In Antworten und Zusammenfassungen immer die aktuelle Version nennen.

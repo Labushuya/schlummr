@@ -18,6 +18,9 @@ jobs:
       fail-fast: false
       matrix:
         api: [33, 35]
+    env:
+      # avdmanager und emulator suchen sonst an verschiedenen Orten
+      ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,6 +43,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           BIN=$ANDROID_HOME/cmdline-tools/latest/bin
           IMG="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          mkdir -p "$ANDROID_AVD_HOME"
           yes | $BIN/sdkmanager --install platform-tools emulator "$IMG" > /dev/null
           echo no | $BIN/avdmanager create avd -n test -k "$IMG" -d pixel_6
       - name: Test am Gerät
@@ -47,6 +51,8 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
           python3 tools/geraetetest.py apks/0.1.5.apk apks/0.9.0.apk bilder
+      - if: failure()
+        run: tail -40 emulator.log
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

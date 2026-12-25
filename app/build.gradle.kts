@@ -67,6 +67,7 @@ android {
     // Sprache ist vorerst nur Deutsch.
     lint {
         disable += "SetJavaScriptEnabled"
+        textReport = true
     }
 }
 

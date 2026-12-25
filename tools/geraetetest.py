@@ -122,7 +122,7 @@ def step(name):
 threading.Thread(target=ThreadingHTTPServer(("0.0.0.0", 9100), Mock).serve_forever, daemon=True).start()
 
 step("Emulator startet")
-adb("wait-for-device", timeout=600)
+adb("wait-for-device", timeout=240)
 until("Emulator fährt nicht hoch", lambda: sh("getprop sys.boot_completed", check=False).strip() == "1", 600)
 api = int(sh("getprop ro.build.version.sdk"))
 adb("root", check=False)

@@ -8,6 +8,12 @@ updates:
     directory: /
     schedule: { interval: monthly }
     commit-message: { prefix: chore }
+    ignore:
+      # Große Sprünge der Build-Werkzeuge gehören zusammen und werden von Hand gemacht.
+      # Neue Gradle-Version: Prüfsummen in tools/check-repo.sh und gradle-wrapper.properties mit anpassen.
+      - dependency-name: gradle-wrapper
+      - dependency-name: com.android.application
+        update-types: ['version-update:semver-major']
   - package-ecosystem: docker
     directory: /sync-server
     schedule: { interval: monthly }

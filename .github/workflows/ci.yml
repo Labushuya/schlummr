@@ -51,6 +51,9 @@ jobs:
           cache: gradle
       - name: Lint, Unit-Tests und APKs
         run: ./gradlew lintGithubDebug testGithubDebugUnitTest assembleGithubDebug assembleGithubRelease assemblePlayDebug
+      - name: Hinweise von Lint
+        if: always()
+        run: cat app/build/reports/lint-results-githubDebug.txt || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: schlummr-apk
