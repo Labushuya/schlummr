@@ -20,6 +20,7 @@ Vor größeren Änderungen `docs/KONZEPT.md` lesen, bei Zahlen `docs/QUELLEN.md`
 - `Edits.kt` spiegelt die Timer-Logik aus `js/store.js` für Tasten in Benachrichtigungen. Immer beide ändern.
 - Farben stehen nur in `app.css`: `data-palette` (violett, pflaume, je Kind) mal `data-theme` (dark, light, red). Jede Eintragsart hat überall dieselbe `data-tone`-Farbe und dasselbe Symbol aus `ui/icons.js`.
 - Der Updater liegt nur in `app/src/github`. Die Play-Variante darf keine Pakete installieren.
+- Nie `UPDATE_PACKAGES_WITHOUT_USER_ACTION` oder stille Installation einbauen: Play Protect sperrt die App dann als schädlich (0.2.0, im Emulator mit Play Store nachgestellt).
 - `docs/brand/zeichnen.mjs` erzeugt Banner und App-Symbol. Nicht von Hand ändern.
 - `targetSdk 37` bringt eine Berechtigung fürs lokale Netz mit: vor dem Anheben den Abgleich prüfen.
 

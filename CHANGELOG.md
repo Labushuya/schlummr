@@ -2,6 +2,11 @@
 
 Versionen nach [SemVer](https://semver.org/lang/de/). Der Abschnitt einer Version erscheint auch in der App, sobald sie als Update bereitliegt.
 
+## 0.2.1
+
+- Play Protect sperrt die App nicht mehr: Android fragt jetzt vor jedem Update nach, statt es still einzuspielen
+- Updates kommen weiterhin direkt in der App
+
 ## 0.2.0
 
 - Die App heißt jetzt schlummr
