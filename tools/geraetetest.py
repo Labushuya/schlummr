@@ -166,6 +166,11 @@ sh("input keyevent 82")
 sh("logcat -c")
 print("  API", api, sh("date").strip())
 
+# In frischen Emulatoren erneuern sich die Google-Dienste nach gut anderthalb Minuten selbst.
+# Android beendet dabei jede App mit WebView („depends on provider com.google.android.gms“).
+step("Warten, bis die Google-Dienste zur Ruhe kommen")
+time.sleep(120)
+
 step("Installieren und einrichten")
 adb("install", "-r", str(OLD))
 if api >= 33:
