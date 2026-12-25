@@ -129,7 +129,7 @@ def diagnose():
     print("--- Elemente:", [(n.get("class", "").split(".")[-1], label(n)) for n in nodes()][:80])
     log = adb("logcat", "-d", check=False, timeout=60).splitlines()
     print("--- Log:")
-    print("\n".join([l for l in log if re.search(r"FATAL|AndroidRuntime|chromium|schlummr|WebView", l)][-60:]))
+    print("\n".join([l for l in log if re.search(r"FATAL|chromium|schlummr|died|crash|lowmemory|lmkd|onBackPressed|WindowOnBack", l) and not re.search(r"ApkAssets|AppsFilter|nativeloader", l)][-70:]))
 
 
 def step(name):
@@ -232,6 +232,14 @@ until("Stilltimer bleibt stehen", lambda: "Mila trinkt" not in notes())
 sh("input keyevent 4")
 find("Gestillt")
 
+step("Zurück-Taste schließt Blätter und Bereiche, erst dann die App")
+for i in range(6):
+    tap("^Flasche")
+    find("ml eintragen")
+    sh("input keyevent 4")
+    until(f"Zurück verlässt die App statt das Blatt zu schließen (Durchgang {i + 1})", lambda: not any("ml eintragen" in label(n) for n in nodes()), 10)
+    assert PKG in sh("dumpsys activity activities | grep -m1 -E 'ResumedActivity'"), f"App im Hintergrund, Durchgang {i + 1}"
+
 step("Update mit falscher Prüfsumme wird abgelehnt")
 find("Version 0.9.0 ist da")
 sh(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
@@ -269,6 +277,7 @@ shot("nach-update")
 step("Keine Abstürze")
 log = adb("logcat", "-d", timeout=60)
 (SHOTS / "logcat.txt").write_text(log)
-crashes = [l for l in log.splitlines() if ("FATAL EXCEPTION" in l) or ("AndroidRuntime" in l and PKG in l) or ("chromium" in l and "Uncaught" in l)]
+# Nur Abstürze der App zählen, uiautomator stolpert gelegentlich selbst. Fehler in der Oberfläche meldet chromium.
+crashes = [l for l in log.splitlines() if re.search(rf"AndroidRuntime: Process: {PKG}|ANR in {PKG}|chromium.*Uncaught|Renderer process .*(crash|gone)", l)]
 assert not crashes, "\n".join(crashes[:20])
 print("Alles in Ordnung")
