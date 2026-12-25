@@ -135,7 +135,7 @@ def diagnose():
     print("\n".join([l for l in events if PKG in l and re.search(r"wm_on_(create|destroy)|wm_relaunch|am_proc_(died|start)|am_kill|am_crash|configuration", l)][-25:]))
     log = adb("logcat", "-d", check=False, timeout=60).splitlines()
     print("--- Log:")
-    print("\n".join([l for l in log if re.search(r"FATAL|chromium|schlummr|died|crash|lowmemory|lmkd|onBackPressed|WindowOnBack", l) and not re.search(r"ApkAssets|AppsFilter|nativeloader", l)][-70:]))
+    print("\n".join([l for l in log if re.search(r"FATAL|chromium|schlummr|System.err|Exception|died|crash|lowmemory|lmkd|onBackPressed|WindowOnBack", l) and not re.search(r"ApkAssets|AppsFilter|nativeloader", l)][-70:]))
 
 
 def step(name):

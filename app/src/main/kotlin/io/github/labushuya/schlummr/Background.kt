@@ -10,6 +10,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import org.json.JSONArray
@@ -44,13 +45,23 @@ object Background {
     fun now(context: Context) {
         val b = job(context, JOB_NOW)
         if (Build.VERSION.SDK_INT >= 31) b.setExpedited(true) else b.setOverrideDeadline(0)
-        context.getSystemService(JobScheduler::class.java).schedule(b.build())
+        try {
+            context.getSystemService(JobScheduler::class.java).schedule(b.build())
+        } catch (e: RuntimeException) {
+            Log.w("schlummr", "Aufgabe $JOB_NOW nicht geplant", e)
+        }
     }
 
     private fun job(context: Context, id: Int) = JobInfo.Builder(id, ComponentName(context, BackgroundJob::class.java))
 
     private fun toggle(scheduler: JobScheduler, id: Int, wanted: Boolean, build: () -> JobInfo.Builder) {
-        if (!wanted) scheduler.cancel(id) else if (scheduler.getPendingJob(id) == null) scheduler.schedule(build().build())
+        if (!wanted) return scheduler.cancel(id)
+        try {
+            if (scheduler.getPendingJob(id) == null) scheduler.schedule(build().build())
+        } catch (e: RuntimeException) {
+            // Manche Geräte lehnen Hintergrundaufgaben ab. Die App selbst muss trotzdem laufen.
+            Log.w("schlummr", "Aufgabe $id nicht geplant", e)
+        }
     }
 
     /** Hat der Server etwas Neues oder liegt hier etwas zum Senden? */

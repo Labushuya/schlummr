@@ -12,6 +12,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.DocumentsContract
 import android.provider.Settings
@@ -74,8 +76,11 @@ abstract class DataBridge(protected val app: Context) {
 
 /** Für js/background.js in der unsichtbaren WebView. */
 class HeadlessBridge(app: Context, private val web: WebView, private val finished: () -> Unit) : DataBridge(app) {
+    private val main = Handler(Looper.getMainLooper())
+
+    // Nicht web.post: Das liefe erst, wenn die WebView in einem Fenster hängt, also nie.
     override fun js(code: String) {
-        web.post { if (!io.isShutdown) web.evaluateJavascript(code, null) }
+        main.post { if (!io.isShutdown) web.evaluateJavascript(code, null) }
     }
 
     @JavascriptInterface
