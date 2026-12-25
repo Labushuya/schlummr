@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- HTTP ist erlaubt, weil der Abgleich-Server im eigenen WLAN meist kein Zertifikat hat. Andere Verbindungen baut die App nicht auf. -->
+<!-- Der Abgleich-Server steht im eigenen Netz: ohne Zertifikat (HTTP) oder mit einem Zertifikat, das ihr selbst auf dem Handy installiert habt.
+     Updates kommen dagegen nur verschlüsselt und nur mit Zertifikaten, denen Android von sich aus vertraut. -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>

@@ -17,6 +17,7 @@ const MIN = 60_000;
 function make(t0 = Date.now()) {
   const s = new Store(() => s.t);
   s.t = t0;
+  s.settings.deviceId = randomUUID();
   return s;
 }
 
@@ -71,11 +72,10 @@ test('CSV: Umlaute, Trennzeichen, keine Formeln', () => {
   assert.ok(csv.includes(`"'=1+1"`));
 });
 
-test('Abgleich zweier Handys über den echten Server', async (t) => {
-  const port = 18787;
-  const dir = mkdtempSync(join(tmpdir(), 'schlummr-'));
+/** Echten Abgleich-Server starten. */
+async function server(t, port, db = join(mkdtempSync(join(tmpdir(), 'schlummr-')), 'a.db')) {
   const srv = spawn('python3', [new URL('../sync-server/server.py', import.meta.url).pathname], {
-    env: { ...process.env, SCHLUMMR_TOKEN: TOKEN, SCHLUMMR_DB: join(dir, 'a.db'), SCHLUMMR_PORT: String(port) },
+    env: { ...process.env, SCHLUMMR_TOKEN: TOKEN, SCHLUMMR_DB: db, SCHLUMMR_PORT: String(port) },
     stdio: 'ignore',
   });
   t.after(() => srv.kill());
@@ -87,6 +87,21 @@ test('Abgleich zweier Handys über den echten Server', async (t) => {
       await new Promise((r) => setTimeout(r, 100));
     }
   }
+  return { url, stop: () => new Promise((r) => { srv.on('exit', r); srv.kill(); }) };
+}
+/** Abgleichen, bis beide Seiten nichts mehr zu sagen haben. */
+async function settle(...stores) {
+  for (let i = 0; i < 3; i++) for (const s of stores) {
+    while (s.syncState === 'busy') await new Promise((r) => setTimeout(r, 5));
+    await s.sync();
+    assert.equal(s.syncState, 'idle', s.syncError);
+  }
+  for (const s of stores) clearTimeout(s._syncTimer);
+}
+const content = (s) => [...s.records.values()].map(({ updatedAt, ...r }) => r).sort((a, b) => (a.id < b.id ? -1 : 1));
+
+test('Abgleich zweier Handys über den echten Server', async (t) => {
+  const { url } = await server(t, 18787);
   const a = make();
   const b = make(a.t);
   const c = a.saveChild({ name: 'Kind', birth: '2026-11-02' });
@@ -130,4 +145,104 @@ test('Abgleich zweier Handys über den echten Server', async (t) => {
   assert.equal(x.syncState, 'error');
   assert.equal(x.syncError, '401');
   for (const s of [a, b, x]) clearTimeout(s._syncTimer);
+});
+
+test('Verschiedene Stände: zusammenführen, nachfragen, entscheiden', async (t) => {
+  const { url } = await server(t, 18788);
+  const a = make();
+  const b = make(a.t);
+  a.set({ deviceId: 'A', deviceName: 'Papa' });
+  b.set({ deviceId: 'B', deviceName: 'Mama' });
+  const c = a.saveChild({ name: 'Kind', birth: '2026-11-02' });
+  const e = a.add(c.id, 'bottle', a.t - 30 * MIN, a.t - 30 * MIN, { ml: 90, what: 'pre' });
+  await a.connect(url, TOKEN);
+  await b.connect(url, TOKEN);
+  await settle(a, b);
+  // Verschiedene Angaben auf beiden Handys, ohne Verbindung geändert
+  a.t += MIN;
+  b.t += 2 * MIN;
+  a.update(e.id, { note: 'gespuckt' });
+  b.update(e.id, { data: { ml: 110, what: 'pre' } });
+  await settle(a, b);
+  assert.deepEqual([a.records.get(e.id).note, a.records.get(e.id).data.ml], ['gespuckt', 110]);
+  assert.deepEqual(content(a), content(b));
+  assert.equal(a.questions.length + b.questions.length, 0);
+  // Dieselbe Angabe: Wer später abgleicht, wird gefragt
+  a.update(e.id, { data: { ml: 60, what: 'pre' } });
+  b.update(e.id, { data: { ml: 150, what: 'pre' } });
+  await settle(a, b);
+  assert.deepEqual([a.questions.length, b.questions.length, b.questions[0].kind], [0, 1, 'clash']);
+  assert.deepEqual(content(a), content(b));
+  b.settle(e.id, b.questions[0].b);
+  await settle(b, a);
+  assert.deepEqual([a.records.get(e.id).data.ml, b.records.get(e.id).data.ml, b.questions.length], [60, 60, 0]);
+  // Doppelt eingetragen
+  const d1 = a.add(c.id, 'diaper', a.t, a.t, { wet: true, dirty: false });
+  const d2 = b.add(c.id, 'diaper', b.t, b.t, { wet: false, dirty: true });
+  await settle(a, b);
+  assert.deepEqual([a.questions[0].kind, b.questions[0].kind], ['double', 'double']);
+  a.joinEvents(d1, d2, { wet: true, dirty: true });
+  await settle(a, b);
+  assert.equal(b.questions.length, 0);
+  assert.deepEqual(b.events.filter((x) => x.type === 'diaper').map((x) => x.data), [{ wet: true, dirty: true }]);
+  // Wer ist dabei
+  assert.deepEqual(a.settings.devices.map((d) => d.name).sort(), ['Mama', 'Papa']);
+});
+
+test('Kind auf beiden Handys angelegt: zusammenlegen, späte Einträge ziehen nach', async (t) => {
+  const { url } = await server(t, 18789);
+  const a = make();
+  const b = make(a.t + 1000);
+  const ca = a.saveChild({ name: 'Mila', birth: '2026-12-01', bedtime: 1170 });
+  const cb = b.saveChild({ name: 'mila', birth: '2026-12-01' });
+  a.add(ca.id, 'diaper', a.t - 60 * MIN, a.t - 60 * MIN, { wet: true });
+  b.add(cb.id, 'solid', b.t - 200 * MIN, b.t - 200 * MIN, {});
+  await a.connect(url, TOKEN);
+  await b.connect(url, TOKEN);
+  await settle(a, b);
+  assert.deepEqual([a.children.length, a.questions[0].kind, b.questions[0].kind], [2, 'twin', 'twin']);
+  // B trägt noch etwas ein, während A schon zusammenlegt, und legt danach selbst zusammen
+  b.t += 60 * MIN;
+  b.add(cb.id, 'bottle', b.t, b.t, { ml: 100, what: 'pre' });
+  a.joinChildren(ca.id, cb.id);
+  b.joinChildren(cb.id, ca.id);
+  await settle(a, b);
+  for (const s of [a, b]) {
+    assert.equal(s.children.length, 1);
+    assert.equal(s.child.bedtime, 1170);
+    assert.equal(s.events.filter((e) => e.child === s.child.id).length, 3);
+    assert.equal(s.questions.length, 0);
+  }
+  assert.deepEqual(content(a), content(b));
+});
+
+test('Server neu aufgesetzt, verlorene Antwort und alte Apps', async (t) => {
+  const first = await server(t, 18790);
+  const a = make();
+  const c = a.saveChild({ name: 'Kind', birth: '2026-11-02' });
+  for (let i = 0; i < 5; i++) a.add(c.id, 'diaper', a.t - i * 90 * MIN, a.t - i * 90 * MIN, { wet: true });
+  await a.connect(first.url, TOKEN);
+  assert.equal(a.dirty.size, 0);
+  // Antwort geht verloren, danach geht es am selben Eintrag weiter: kein Konflikt mit sich selbst
+  const e = a.events.at(-1);
+  a.update(e.id, { note: 'eins' });
+  const [dirty, base] = [new Set(a.dirty), { ...a.base }];
+  await a.sync();
+  [a.dirty, a.base] = [dirty, base];
+  a.update(e.id, { note: 'zwei' });
+  await settle(a);
+  assert.deepEqual([a.records.get(e.id).note, a.questions.length], ['zwei', 0]);
+  // Alte App ohne `bases`: der neuere Stand gewinnt wie bisher
+  const post = (body) => fetch(`${first.url}/sync`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` }, body: JSON.stringify(body) }).then((r) => r.json());
+  const old = await post({ cursor: 0, changes: [{ ...a.records.get(e.id), note: 'alt', updatedAt: 5 }] });
+  assert.equal(old.changes.find((r) => r.id === e.id).note, 'zwei');
+  // Neuer, leerer Server unter derselben Adresse bekommt alles
+  await first.stop();
+  const second = await server(t, 18790);
+  const b = make(a.t);
+  await b.connect(second.url, TOKEN);
+  b.saveChild({ name: 'Anderes', birth: '2026-01-01' });
+  await settle(a, b);
+  assert.equal(b.events.length, 5);
+  assert.deepEqual(content(a), content(b));
 });

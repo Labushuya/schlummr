@@ -142,7 +142,7 @@ object Updater {
         params.setAppPackageName(context.packageName)
         params.setSize(file.length())
         params.setInstallReason(PackageManager.INSTALL_REASON_USER)
-        // Android fragt vor jedem Update nach. Stille Updates stuft Play Protect als schädlich ein.
+        // Android fragt vor jedem Update nach. Nie still installieren, siehe CLAUDE.md.
         if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
         val id = installer.createSession(params)
         installer.openSession(id).use { session ->

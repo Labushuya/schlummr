@@ -1,0 +1,42 @@
+// Erzeugt aus CHANGELOG.md mit „npm run changes“, nicht von Hand ändern.
+
+/** @type {{version:string, items:string[]}[]} */
+export const CHANGES = [
+  {
+    "version": "0.3.0",
+    "items": [
+      "Zwei Handys: Ändert ihr denselben Eintrag, führt die App beide Stände zusammen und fragt nur nach, wenn sie sich widersprechen",
+      "Doppelt eingetragene Windeln, Mahlzeiten und Schlafzeiten werden erkannt und mit einem Tipp zusammengelegt",
+      "Dasselbe Kind auf beiden Handys angelegt? Die App legt es zusammen, alle Einträge bleiben",
+      "Das zweite Handy verbindet sich direkt beim ersten Start",
+      "Alle verbundenen Handys mit Version und letztem Abgleich auf einen Blick",
+      "Einstellungen neu geordnet: vier Bereiche, der aktuelle Stand steht direkt dabei",
+      "Bei jedem Update steht kurz da, was neu ist"
+    ]
+  },
+  {
+    "version": "0.2.1",
+    "items": [
+      "Android fragt jetzt vor jedem Update nach, bevor es installiert wird"
+    ]
+  },
+  {
+    "version": "0.2.0",
+    "items": [
+      "Die App heißt jetzt schlummr",
+      "Neue Startseite: der Tag als Kreis, mit Schlaf im Ring und farbigen Symbolen für Trinken und Windeln außen herum",
+      "Einschlafen und Aufwachen mit einer Taste in der Mitte des Kreises",
+      "Fünf farbige Schnelltasten, Windeln sind mit einem Tipp eingetragen",
+      "Letzter Eintrag bleibt sichtbar und lässt sich direkt korrigieren: Zeit, Menge, Seite, klein oder groß",
+      "Uhrzeiten mit Drehrädern und Tasten für 5 Minuten früher oder später",
+      "Zwei Farbwelten je Kind: Tiefviolett und Pflaume, hell und dunkel",
+      "Updates direkt in der App, mit Prüfsumme und Signaturprüfung"
+    ]
+  },
+  {
+    "version": "0.1.0",
+    "items": [
+      "Erste Fassung unter dem Arbeitstitel lulltide: Schlaf, Stillen, Flasche, Brei und Windeln, Vorhersage nach Wochenalter, Auswertung, Rotlicht, Abgleich zweier Handys"
+    ]
+  }
+];

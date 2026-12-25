@@ -242,6 +242,80 @@ await step('Zwei Handys gleichen sich ab', async () => {
   await a.waitForFunction(() => /schläft seit/.test(document.querySelector('.ring-center')?.textContent ?? ''));
 });
 
+await step('Zweites Handy beim ersten Start verbinden, Rückfragen klären', async () => {
+  const url = `http://127.0.0.1:${PORT}`;
+  const rest = async (p) => { await p.clock.runFor(1500); await p.waitForFunction(() => globalThis.__schlummrStore.syncState !== 'busy'); };
+  const sync = async (...ps) => { for (let i = 0; i < 2; i++) for (const p of ps) { await p.evaluate(() => globalThis.__schlummrStore.sync()); await rest(p); } };
+  const a = await phone({ data: false });
+  // Beide legen dasselbe Kind selbst an und verbinden sich erst danach
+  const add = async (p) => { await p.getByLabel('Name').fill('Frida'); await p.getByLabel('Geburtsdatum oder errechneter Termin').fill('2026-11-20'); await p.getByRole('button', { name: 'Los geht’s' }).click(); await p.locator('.quick').waitFor(); };
+  await add(a);
+  const join = async (p, name) => { await p.getByLabel('Dieses Handy heißt').fill(name); await p.getByLabel('Adresse des Servers').fill(url); await p.getByLabel('Zugangsschlüssel').fill(TOKEN); await p.getByRole('button', { name: 'Verbinden und abgleichen' }).click(); await rest(p); };
+  await a.getByLabel('Einstellungen').click();
+  await a.getByRole('button', { name: /^Zwei Handys Nicht eingerichtet/ }).click();
+  await join(a, 'Papas Handy');
+  await a.locator('.sheet').getByLabel('Schließen').click();
+  await a.locator('.tabs').getByText('Heute').click();
+  const b = await phone({ data: false });
+  await b.getByRole('button', { name: 'Mit einem anderen Handy verbinden' }).click();
+  await join(b, 'Mamas Handy');
+  await b.locator('.quick').waitFor();
+  assert.equal(await b.locator('.sheet').count(), 0);
+  const c = await phone({ data: false });
+  await add(c);
+  await c.evaluate(([u, t]) => globalThis.__schlummrStore.connect(u, t), [url, TOKEN]);
+  await rest(c);
+  assert.match(await c.locator('.ask').innerText(), /Frida ist doppelt angelegt/);
+  await c.getByRole('button', { name: 'Zusammenlegen' }).click();
+  await sync(c, b, a);
+  for (const p of [a, b, c]) assert.equal(await p.evaluate(() => globalThis.__schlummrStore.children.filter((k) => k.name === 'Frida').length), 1);
+  const kid = await c.evaluate(() => globalThis.__schlummrStore.child.id);
+  for (const p of [a, b]) await p.evaluate((id) => globalThis.__schlummrStore.set({ currentChild: id }), kid);
+  // Beide tragen dieselbe Windel ein
+  await a.locator('.quick button').nth(3).click();
+  await b.locator('.quick button').nth(3).click();
+  await sync(a, b);
+  assert.match(await b.locator('.ask').innerText(), /Doppelt eingetragen[^]*Papas Handy[^]*Windel klein/);
+  await b.locator('.option').first().click();
+  await sync(b, a);
+  assert.equal(await a.locator('.ask').count(), 0);
+  // Beide ändern dieselbe Angabe
+  const id = await a.evaluate(() => { const s = globalThis.__schlummrStore; return s.add(s.child.id, 'bottle', s.now(), s.now(), { ml: 90, what: 'pre' }).id; });
+  await sync(a, b);
+  for (const [p, ml] of [[a, 60], [b, 150]]) await p.evaluate(([i, m]) => globalThis.__schlummrStore.update(i, { data: { ml: m, what: 'pre' } }), [id, ml]);
+  await sync(a, b);
+  assert.match(await b.locator('.ask').innerText(), /welcher stimmt[^]*Dieses Handy[^]*150 ml[^]*Anderes Handy[^]*60 ml/);
+  await b.locator('.option').nth(1).click();
+  await sync(b, a);
+  for (const p of [a, b]) assert.equal(await p.evaluate((i) => globalThis.__schlummrStore.records.get(i).data.ml, id), 60);
+  // Übersicht der Handys
+  await b.getByLabel('Einstellungen').click();
+  await b.getByRole('button', { name: /^Zwei Handys Abgeglichen um/ }).click();
+  assert.match(await b.locator('.devices').innerText(), /Papas Handy/);
+});
+
+await step('Nach einem Update steht einmal da, was neu ist', async () => {
+  const p = await phone();
+  const ctx = p.context();
+  await p.close();
+  const q = await ctx.newPage();
+  await q.addInitScript(() => {
+    const real = JSON.parse(localStorage.getItem('schlummr.v1') ?? '{"records":{},"kv":{}}');
+    globalThis.SchlummrNative = new Proxy({
+      load: () => JSON.stringify({ records: Object.values(real.records), kv: { theme: 'dark', seenVersion: '0.2.1' } }),
+      version: () => '0.3.0', updatesSupported: () => false, systemDark: () => true, notificationsAllowed: () => true, exactAlarmsAllowed: () => true, setKv: (k, v) => { (globalThis.__kv ??= {})[k] = v; },
+    }, { get: (t, k) => t[k] ?? (() => {}) });
+  });
+  await q.goto(`http://127.0.0.1:${PORT}/index.html`);
+  const sheet = q.getByRole('dialog', { name: 'Neu in Version 0.3.0' });
+  await sheet.waitFor();
+  assert.match(await sheet.innerText(), /Einstellungen neu geordnet/);
+  assert.doesNotMatch(await sheet.innerText(), /0\.2\.1|Play Protect/);
+  await sheet.getByRole('button', { name: 'Alles klar' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  assert.equal(await q.evaluate(() => globalThis.__kv.seenVersion), '"0.3.0"');
+});
+
 await step('Betrieb mit Android-Brücke (nachgebildet)', async () => {
   const now = Date.parse(AT);
   const ctx = await browser.newContext({ viewport: { width: 400, height: 860 }, locale: 'de-DE', timezoneId: 'Europe/Berlin' });
@@ -293,20 +367,26 @@ await step('Betrieb mit Android-Brücke (nachgebildet)', async () => {
   assert.equal(await fake(() => globalThis.__fake.calls.filter((c) => c === 'live').length), n);
   await p.getByRole('button', { name: 'Schließen' }).click();
   await p.getByLabel('Einstellungen').click();
+  assert.deepEqual(await p.locator('.group h2').allInnerTexts(), ['Familie', 'Im Alltag', 'Eure Daten', 'Über die App']);
   await p.getByText('Alles sichern').click();
   await p.clock.runFor(300);
   assert.match(await fake(() => globalThis.__fake.file.name), /^schlummr-2026-12-25\.json$/);
   await p.getByText('Sicherung einlesen').click();
   await p.clock.runFor(300);
   assert.match(await p.locator('.toast').innerText(), /Alles war schon vorhanden/);
+  await p.getByRole('button', { name: /^Erinnerungen In Android ausgeschaltet/ }).click();
   assert.equal(await p.getByText('Benachrichtigungen sind für schlummr ausgeschaltet.').count(), 1);
+  await p.getByRole('switch', { name: 'Vor dem Schlaffenster' }).click();
+  await p.locator('.sheet').getByLabel('Schließen').click();
+  assert.equal(await p.getByRole('button', { name: /^Erinnerungen Aus/ }).count(), 1);
   // Update: von selbst gefunden, erst Freigabe, dann Fortschritt, Fehler und neuer Versuch
   assert.equal(await fake(() => globalThis.__fake.calls.filter((c) => c === 'check').length), 1);
-  assert.equal(await p.getByText('Version 0.2.0', { exact: true }).count(), 1);
-  assert.equal(await p.getByText('Schneller eintragen').count(), 1);
+  await p.getByRole('button', { name: /^Version 0.2.0 0.3.0 liegt bereit/ }).click();
+  assert.equal(await p.locator('.sheet').getByText('Schneller eintragen').count(), 1);
+  await p.locator('.sheet').getByLabel('Schließen').click();
   await p.getByRole('button', { name: 'Schließen' }).click();
   await p.getByRole('button', { name: 'Aktualisieren' }).click();
-  assert.match(await p.locator('.update').innerText(), /Version 0.3.0 ist da[^]*Installiert ist 0.2.0[^]*einmalig erlauben/);
+  assert.match(await p.locator('.update').innerText(), /Version 0.3.0 ist da[^]*Installiert ist 0.2.0[^]*Schneller eintragen[^]*einmalig erlauben/);
   await p.getByRole('button', { name: 'Erlauben' }).click();
   await p.getByRole('button', { name: 'Aktualisieren' }).click();
   await p.clock.runFor(100);
@@ -318,8 +398,8 @@ await step('Betrieb mit Android-Brücke (nachgebildet)', async () => {
 await step('Nichts läuft seitlich über (320 bis 1000 px)', async () => {
   for (const w of [320, 360, 430, 760, 1000]) {
     const p = await phone({ w, state: 'asleep', at: '2026-12-25T13:40:00+01:00' });
-    for (const t of ['Heute', 'Verlauf', 'Rhythmus', 'Auswertung']) {
-      await p.locator('.tabs').getByText(t).click();
+    for (const t of ['Heute', 'Verlauf', 'Rhythmus', 'Auswertung', 'Einstellungen']) {
+      if (t === 'Einstellungen') { await p.locator('.tabs').getByText('Heute').click(); await p.getByLabel(t).click(); } else await p.locator('.tabs').getByText(t).click();
       await p.clock.runFor(200);
       const over = await p.evaluate(() => { const s = document.querySelector('.scroll'); return s.scrollWidth - s.clientWidth; });
       assert.ok(over <= 0, `${t} bei ${w}px: ${over}px zu breit`);

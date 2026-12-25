@@ -376,14 +376,48 @@ input[type='range'] { width: 100%; height: 40px; accent-color: var(--sleep); bac
 .picklist b { font-weight: 640; }
 .kid { display: flex; gap: 12px; }
 
+/* ---- Einstellungen: vier klar getrennte Bereiche */
+.settings { gap: 14px; max-width: 760px; }
+.group { background: var(--surface); border-radius: 24px; overflow: hidden; gap: 0 !important; }
+.group header { padding: 16px 18px 12px; background: color-mix(in srgb, var(--sleep) 13%, var(--surface)); }
+.group h2 { font-size: 1.25rem; }
+.group header p { color: var(--muted); font-size: 0.9375rem; line-height: 1.3; }
+.group li + li { border-top: 1px solid var(--line); margin-left: 72px; }
+.group li + li button { margin-left: -72px; width: calc(100% + 72px); }
+.group button { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 14px; text-align: left; padding: 9px 14px 9px 18px; }
+.group button > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.group b { font-weight: 640; }
+.group small { color: var(--muted); line-height: 1.3; }
+.group button > .icon { color: var(--muted); flex: none; }
+.sign { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; flex: none; background: var(--raised); position: relative; }
+.sign.alert::after { content: ''; position: absolute; top: -3px; right: -3px; width: 13px; height: 13px; border-radius: 50%; background: var(--window); box-shadow: 0 0 0 2.5px var(--surface); }
+.kid-sign { border-radius: 50%; font-weight: 660; background: var(--sleep); color: var(--on-tone); }
+.devices li { display: flex; align-items: center; gap: 14px; min-height: 58px; }
+.devices li > span { display: flex; flex-direction: column; }
+.ok { display: flex; align-items: center; gap: 8px; font-weight: 640; }
+
+/* ---- Rückfragen zum Abgleich */
+.ask { background: var(--surface); border-radius: 22px; padding: 16px 14px 14px 18px; box-shadow: inset 5px 0 0 var(--window); }
+.options { display: grid; gap: 8px; }
+.option { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 16px; background: var(--raised); text-align: left; }
+.option > span:last-child { display: flex; flex-direction: column; min-width: 0; line-height: 1.28; overflow-wrap: anywhere; }
+.option small { color: var(--muted); }
+.option b { font-weight: 640; }
+.option .plain { width: 38px; display: grid; place-items: center; }
+.chips .go { background: var(--sleep); color: var(--on-tone); font-weight: 640; }
+
 /* ---- Update */
 .update { background: var(--surface); border-radius: 20px; padding: 12px 12px 12px 18px; box-shadow: inset 0 0 0 2px var(--window); }
-.update span { display: flex; flex-direction: column; }
+.update .head-row span { display: flex; flex-direction: column; }
 .update b { font-weight: 640; }
 .update small { color: var(--muted); }
 .progress svg { display: block; width: 100%; height: 8px; border-radius: 4px; background: var(--raised); }
 .progress rect { fill: var(--sleep); }
-.notes { background: var(--surface); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; -webkit-user-select: text; user-select: text; }
+.notes { display: flex; flex-direction: column; gap: 8px; -webkit-user-select: text; user-select: text; }
+.notes li { position: relative; padding-left: 18px; line-height: 1.35; }
+.notes li::before { content: ''; position: absolute; left: 2px; top: 0.55em; width: 7px; height: 7px; border-radius: 50%; background: var(--sleep); }
+.version { display: flex; flex-direction: column; gap: 8px; }
+.version h3 { font-size: 1.0625rem; font-weight: 640; }
 
 /* ---- Rhythmus und Auswertung */
 .facts div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 11px 0; border-bottom: 1px solid var(--line); }

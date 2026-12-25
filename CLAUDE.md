@@ -17,6 +17,7 @@ Vor größeren Änderungen `docs/KONZEPT.md` lesen, bei Zahlen `docs/QUELLEN.md`
 - Android: Kotlin, nur Framework-APIs, `minSdk 26`, `targetSdk 36`. Keine Bibliotheken ohne guten Grund.
 - Oberfläche: ES-Module mit Preact/htm aus `vendor/`, kein Bundler. Typen per JSDoc. Die CSP erlaubt nur eigene Dateien.
 - `Bridge.kt` und `js/native.js` sind zwei Seiten derselben Schnittstelle, `web-tests/bridge.test.mjs` prüft das.
+- Verschiedene Stände: `js/merge.js` führt je Feld zusammen, `sync-server/server.py` erkennt Abweichungen über `bases`. Gleiches Protokoll (`PROTOCOL`) auf beiden Seiten, ältere Apps und Server müssen weiter funktionieren.
 - `Edits.kt` spiegelt die Timer-Logik aus `js/store.js` für Tasten in Benachrichtigungen. Immer beide ändern.
 - Farben stehen nur in `app.css`: `data-palette` (violett, pflaume, je Kind) mal `data-theme` (dark, light, red). Jede Eintragsart hat überall dieselbe `data-tone`-Farbe und dasselbe Symbol aus `ui/icons.js`.
 - Der Updater liegt nur in `app/src/github`. Die Play-Variante darf keine Pakete installieren.
@@ -34,6 +35,6 @@ Vor größeren Änderungen `docs/KONZEPT.md` lesen, bei Zahlen `docs/QUELLEN.md`
 
 - Strikt SemVer: Fehlerbehebung Z, neue Funktion Y, Bruch mit alten Daten X.
 - Einzige Quelle ist `appVersion` in `gradle.properties`, `versionCode = X*10000 + Y*100 + Z`.
-- Jede Version bekommt einen Abschnitt in `CHANGELOG.md`, in Alltagssprache. Er wird Release-Text und erscheint in der App.
+- Jede Version bekommt einen Abschnitt in `CHANGELOG.md`, in Alltagssprache. Er wird Release-Text und erscheint in der App: kurz halten, höchstens 8 Punkte, nichts Technisches. Danach `npm run changes`.
 - Release über den Workflow „Release“ (Knopf oder Tag `vX.Y.Z`). Die APK muss `schlummr-vX.Y.Z.apk` heißen, sonst findet der Updater sie nicht.
 - In Antworten und Zusammenfassungen immer die aktuelle Version nennen.

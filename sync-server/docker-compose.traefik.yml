@@ -1,0 +1,20 @@
+# Ergänzung zu docker-compose.yml, wenn auf dem Gerät schon ein Traefik läuft. In .env eintragen:
+#   SCHLUMMR_HOST=schlummr.example.lan
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml
+# Optional: SCHLUMMR_NETWORK (Docker-Netz von Traefik, sonst „proxy“), SCHLUMMR_ENTRYPOINT (sonst „websecure“), SCHLUMMR_TLS (sonst „true“)
+services:
+  schlummr-sync:
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${SCHLUMMR_NETWORK:-proxy}"
+      - "traefik.http.routers.schlummr.rule=Host(`${SCHLUMMR_HOST:?SCHLUMMR_HOST in .env setzen}`)"
+      - "traefik.http.routers.schlummr.entrypoints=${SCHLUMMR_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.schlummr.tls=${SCHLUMMR_TLS:-true}"
+      - "traefik.http.services.schlummr.loadbalancer.server.port=8787"
+    networks:
+      - default
+      - traefik
+networks:
+  traefik:
+    name: ${SCHLUMMR_NETWORK:-proxy}
+    external: true

@@ -6,6 +6,7 @@
   "description": "Nur für Tests und Vorschau der Web-Schicht. Die App selbst braucht keinen Node-Build.",
   "scripts": {
     "test": "node --test 'web-tests/*.test.mjs'",
+    "changes": "node tools/changes.mjs",
     "e2e": "node web-tests/ui.e2e.mjs",
     "dev": "SCHLUMMR_TOKEN=$(openssl rand -hex 16) SCHLUMMR_DB=:memory: SCHLUMMR_WEB=app/src/main/assets/web python3 sync-server/server.py"
   }

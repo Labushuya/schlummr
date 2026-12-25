@@ -15,6 +15,7 @@ function Wheel({ value, count, label, onChange }) {
     own.current = value;
   }, [value]);
   const settle = () => {
+    if (!ref.current) return; // Rad ist inzwischen zugeklappt
     const v = Math.max(0, Math.min(count - 1, Math.round(ref.current.scrollTop / ROW)));
     if (v !== own.current) {
       own.current = v;

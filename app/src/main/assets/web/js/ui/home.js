@@ -6,6 +6,7 @@ import { haptic } from '../native.js';
 import { EventRow, describe, toneOf, useApp, useWidth } from './common.js';
 import { Badge, Icon } from './icons.js';
 import { CycleWave, Ring } from './ring.js';
+import { QuestionCard } from './questions.js';
 import { UpdateCard } from './update.js';
 
 export function Header() {
@@ -161,7 +162,7 @@ export function Today() {
     </main>`;
   }
   return html`<main class="page home">
-    <div class="pane"><${Header} /><${UpdateCard} /><${Ring} /><${QuickBar} /><${LastCard} /><${Cycle} /></div>
+    <div class="pane"><${Header} /><${UpdateCard} /><${Ring} /><${QuickBar} /><${QuestionCard} /><${LastCard} /><${Cycle} /></div>
     <div class="pane"><${DayList} /></div>
   </main>`;
 }

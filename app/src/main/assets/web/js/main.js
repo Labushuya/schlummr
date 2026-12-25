@@ -5,7 +5,7 @@ import { ageOf, statusOf } from './rhythm.js';
 import { buildLive } from './live.js';
 import { UpdateService } from './update.js';
 import * as native from './native.js';
-import { Ctx } from './ui/common.js';
+import { Ctx, useApp } from './ui/common.js';
 import { R0, R1, sector } from './dial.js';
 import { Icon } from './ui/icons.js';
 import { Today } from './ui/home.js';
@@ -14,7 +14,8 @@ import { EditSheet, PickSheet } from './ui/edit.js';
 import { History } from './ui/history.js';
 import { RhythmView } from './ui/rhythm-view.js';
 import { Stats } from './ui/stats.js';
-import { ChildFields, ChildSheet, ChildrenSheet, Settings, SyncSheet, childError } from './ui/settings.js';
+import { ChildFields, ChildSheet, ChildrenSheet, LookSheet, RemindSheet, Settings, SyncSheet, childError } from './ui/settings.js';
+import { AppSheet, NewsSheet, changesSince } from './ui/update.js';
 
 // Für Tests und Bildschirmfotos lässt sich die Uhr verstellen.
 /** @type {any} */ const w = globalThis;
@@ -31,6 +32,7 @@ const updater = new UpdateService(store, () => rerender());
 const TABS = [['today', 'Heute'], ['history', 'Verlauf'], ['rhythm', 'Rhythmus'], ['stats', 'Auswertung']];
 
 function Welcome() {
+  const { openSheet } = useApp();
   const [v, setV] = useState({ name: '', birth: toIsoDate(clockNow()), palette: 'violett' });
   useLayoutEffect(() => { document.documentElement.dataset.palette = v.palette; }, [v.palette]);
   const error = childError(v);
@@ -40,6 +42,7 @@ function Welcome() {
     <p>Aus Alter und Einträgen schätzt schlummr, wann euer Kind wieder müde wird. Alles bleibt auf diesem Handy.</p>
     <${ChildFields} value=${v} onChange=${setV} />
     <button class="primary" disabled=${!!error} onClick=${() => { store.saveChild({ ...v, name: v.name.trim() }); native.requestNotifications(); }}>Los geht’s</button>
+    <button class="secondary" onClick=${() => openSheet({ kind: 'sync', first: true })}>Mit einem anderen Handy verbinden</button>
     <button class="link center-self" onClick=${async () => { try { const t = await native.importFile(); if (t) store.restore(t); } catch { /* falsche Datei: Seite bleibt stehen */ } }}>Vorhandene Sicherung einlesen</button>
   </main>`;
 }
@@ -83,7 +86,9 @@ function App() {
     store.sync();
     updater.auto();
     if (native.isAndroid && store.settings.seenVersion !== updater.current) {
-      if (store.settings.seenVersion) setToast({ text: `Aktualisiert auf Version ${updater.current}`, key: 'v' });
+      const since = store.settings.seenVersion;
+      if (since && changesSince(since, updater.current).length) setSheet({ kind: 'news', since });
+      else if (since) setToast({ text: `Aktualisiert auf Version ${updater.current}`, key: 'v' });
       store.set({ seenVersion: updater.current });
     }
     return () => { document.removeEventListener('visibilitychange', vis); clearInterval(t); };
@@ -131,18 +136,19 @@ function App() {
   useLayoutEffect(() => { document.querySelector('.scroll')?.scrollTo(0, 0); }, [tab]);
 
   const ctx = { store, now, status, openSheet: setSheet, closeSheet: () => setSheet(null), go: setTab, toast: (/** @type {any} */ t) => setToast({ ...t, key: Math.random() }), updater };
-  if (!child) return html`<${Ctx.Provider} value=${ctx}><div class="scroll"><${Welcome} /></div><//>`;
+  const S = sheet && { breast: BreastSheet, bottle: BottleSheet, solid: SolidSheet, edit: EditSheet, new: EditSheet, pick: PickSheet, children: ChildrenSheet, child: ChildSheet, sync: SyncSheet, remind: RemindSheet, look: LookSheet, app: AppSheet, news: NewsSheet }[/** @type {'edit'} */ (sheet.kind)];
+  const open = S ? html`<${S} key=${`${sheet.kind}${sheet.id ?? ''}${sheet.type ?? ''}`} ...${sheet} />` : null;
+  if (!child) return html`<${Ctx.Provider} value=${ctx}><div class="scroll"><${Welcome} /></div>${open}<//>`;
 
   const views = { today: Today, history: History, rhythm: RhythmView, stats: Stats, settings: Settings };
   const View = /** @type {any} */ (views)[tab];
-  const S = sheet && { breast: BreastSheet, bottle: BottleSheet, solid: SolidSheet, edit: EditSheet, new: EditSheet, pick: PickSheet, children: ChildrenSheet, child: ChildSheet, sync: SyncSheet }[/** @type {'edit'} */ (sheet.kind)];
   return html`<${Ctx.Provider} value=${ctx}>
     <div class="scroll"><${View} key=${tab === 'rhythm' ? child.id : tab} /></div>
     <footer class="foot">
       ${toast ? html`<${Toast} key=${toast.key} toast=${toast} close=${() => setToast(null)} />` : null}
       <nav class="tabs">${TABS.map(([k, l]) => html`<button class=${tab === k ? 'on' : ''} aria-current=${tab === k ? 'page' : null} onClick=${() => setTab(k)}><${Icon} name=${k} /><span>${l}</span></button>`)}</nav>
     </footer>
-    ${S ? html`<${S} key=${`${sheet.kind}${sheet.id ?? ''}${sheet.type ?? ''}`} ...${sheet} />` : null}
+    ${open}
   <//>`;
 }
 

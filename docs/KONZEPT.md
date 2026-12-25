@@ -36,7 +36,10 @@ Vor der Installation prüft sie Herkunft, SHA-256, Paketname, Version und Signat
   ließ sich so vollständig automatisch testen, und dieselbe Logik läuft im Browser am PC. Preis: kein natives Compose-Verhalten.
   Ein späterer Umstieg betrifft nur `js/ui`; `rhythm.js` ist reine Logik mit Tests, die sich 1:1 nach Kotlin übertragen lässt.
 - **Kein Dauerdienst.** Timer sind Startzeitpunkte in der Datenbank, die Benachrichtigung zählt selbst. Das spart Akku und übersteht Neustarts.
-- **Alles ist ein Datensatz mit `updatedAt`.** Löschen setzt nur eine Markierung. Dadurch ist der Abgleich einfach und verlustfrei.
+- **Alles ist ein Datensatz mit `updatedAt`.** Löschen setzt nur eine Markierung. Dadurch weiß das zweite Handy auch von Gelöschtem.
+- **Verschiedene Stände gehen nicht verloren.** Jedes Handy merkt sich zu ungesendeten Änderungen den letzten gemeinsamen Stand (`base`). Kennt ein Handy den Stand auf dem Server nicht, überschreibt der Server nichts, sondern schickt ihn zurück. Die App führt dann Feld für Feld zusammen (`js/merge.js`): Hat nur eine Seite etwas geändert, gilt das. Haben beide dasselbe verschieden geändert, gilt vorerst der neuere Stand und die App fragt nach. Zeiten, die höchstens 5 Minuten auseinanderliegen, gelten als gleich (Annahme).
+- **Gefragt wird nur, wenn es nötig ist, und immer nur eine Sache.** Doppelte Einträge erkennt die App nur, wenn sie von verschiedenen Handys kommen und zeitlich dicht beieinanderliegen (Annahme: Windel 10, Flasche 15, Brei 20 Minuten, Schlaf und Stillen ab halber Überschneidung). Ein doppelt angelegtes Kind erkennt sie an Name und Geburtsdatum.
+- **Alt und neu vertragen sich.** Ältere Apps und Server ohne `bases` arbeiten weiter nach „der Neuere gewinnt“. Unbekannte Felder neuerer Versionen bleiben erhalten.
 - **Starten beide Handys gleichzeitig einen Timer**, bleibt der frühere.
 - **Rotlicht** ist eine eigene Darstellung in nur einer Farbe. Unterschieden wird dort über Form und Helligkeit.
 

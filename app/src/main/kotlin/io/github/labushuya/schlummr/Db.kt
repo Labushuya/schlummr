@@ -95,11 +95,14 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context, "schl
             if (c.moveToFirst()) c.getString(0) else null
         }
 
-    /** Merkt vor, dass dieser Datensatz beim nächsten Abgleich gesendet werden muss. */
+    /** Merkt vor, dass dieser Datensatz gesendet werden muss, und welcher Stand vorher gemeinsam war. Gegenstück: markDirty in js/store.js */
     @Synchronized
-    fun markDirty(id: String) {
+    fun markDirty(before: JSONObject) {
+        val id = before.getString("id")
+        if ((getKv("syncUrl") ?: "\"\"") == "\"\"") return
         val list = JSONArray(getKv("dirty") ?: "[]")
         for (i in 0 until list.length()) if (list.getString(i) == id) return
+        setKv("base", JSONObject(getKv("base") ?: "{}").put(id, before).toString())
         setKv("dirty", list.put(id).toString())
     }
 

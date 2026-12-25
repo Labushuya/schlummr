@@ -1,8 +1,9 @@
-// Zustand der App. Jeder Eintrag ist ein Datensatz mit `updatedAt`; beim Abgleich gewinnt der neuere.
+// Zustand der App. Jeder Eintrag ist ein Datensatz mit `updatedAt`. Wie verschiedene Stände zusammenkommen, steht in merge.js.
 // Gelöschtes bleibt als Grabstein (`deleted`) erhalten, damit das zweite Handy davon erfährt.
 
 import * as native from './native.js';
-import { MIN, HOUR } from './time.js';
+import { DAY, MIN, HOUR } from './time.js';
+import { looksDouble, looksTwin, merge3, sameContent } from './merge.js';
 import { sideTotals } from './rhythm.js';
 
 /** @typedef {import('./rhythm.js').Event} Event */
@@ -27,11 +28,22 @@ export const DEFAULTS = {
   syncToken: '',
   syncCursor: 0,
   syncedAt: 0,
+  /** Kennung des Servers. Wechselt sie, wurde er neu aufgesetzt. */
+  syncServer: '',
+  deviceId: '',
+  deviceName: '',
+  /** Alle Handys am selben Server. @type {{id:string, name:string, app:string, seen:number}[]} */
+  devices: [],
+  /** Verschieden geänderte Einträge, über die noch jemand entscheiden soll. @type {{id:string, at:number, mine:any, theirs:any}[]} */
+  clashes: [],
 };
 /** @typedef {typeof DEFAULTS} Settings */
 
 /** Nur diese Schlüssel hängen am Gerät und wandern nicht in die Sicherung. */
-const DEVICE_ONLY = ['syncToken', 'syncUrl', 'syncCursor', 'syncedAt', 'updateCheckedAt', 'update', 'seenVersion'];
+const DEVICE_ONLY = ['syncToken', 'syncUrl', 'syncCursor', 'syncedAt', 'syncServer', 'deviceId', 'deviceName', 'devices', 'clashes', 'updateCheckedAt', 'update', 'seenVersion'];
+
+/** Sprache zwischen App und Server. Ältere Server kennen nur „der Neuere gewinnt“. */
+export const PROTOCOL = 2;
 
 export const uid = () => {
   const b = crypto.getRandomValues(new Uint8Array(12));
@@ -45,6 +57,9 @@ export class Store {
     /** @type {Map<string, any>} */ this.records = new Map();
     /** @type {Settings} */ this.settings = { ...DEFAULTS };
     /** @type {Set<string>} */ this.dirty = new Set();
+    /** Letzter gemeinsamer Stand der noch nicht gesendeten Einträge. @type {Record<string, any>} */ this.base = {};
+    /** Spricht der Server dieselbe Sprache? */ this.serverOld = false;
+    /** Um so viel geht die Uhr dieses Handys vor. */ this.clockOff = 0;
     /** @type {Set<() => void>} */ this.listeners = new Set();
     this.version = 0;
     /** @type {'off'|'idle'|'busy'|'error'} */ this.syncState = 'off';
@@ -58,6 +73,11 @@ export class Store {
     for (const r of records) this.records.set(r.id, r);
     for (const k of Object.keys(DEFAULTS)) if (k in kv) /** @type {any} */ (this.settings)[k] = kv[k];
     this.dirty = new Set(kv.dirty ?? []);
+    this.base = kv.base ?? {};
+    if (!this.settings.deviceId) {
+      this.settings.deviceId = uid();
+      native.setKv('deviceId', this.settings.deviceId);
+    }
     this.syncState = this.settings.syncUrl ? 'idle' : 'off';
     this.version++;
   }
@@ -75,7 +95,7 @@ export class Store {
   // ---- Lesen
   /** @returns {Child[]} */
   get children() {
-    return [...this.records.values()].filter((r) => r.kind === 'child' && !r.deleted).sort((a, b) => (a.birth < b.birth ? -1 : 1));
+    return [...this.records.values()].filter((r) => r.kind === 'child' && !r.deleted && validRecord(r)).sort((a, b) => (a.birth < b.birth ? -1 : 1));
   }
   /** @returns {Child|null} */
   get child() {
@@ -85,7 +105,7 @@ export class Store {
   /** Alle nicht gelöschten Ereignisse, älteste zuerst. */
   get events() {
     if (this._eventsVersion !== this.version) {
-      this._events = [...this.records.values()].filter((r) => r.kind === 'event' && !r.deleted).sort((a, b) => a.start - b.start);
+      this._events = [...this.records.values()].filter((r) => r.kind === 'event' && !r.deleted && validRecord(r)).sort((a, b) => a.start - b.start);
       this._eventsVersion = this.version;
     }
     return this._events;
@@ -108,13 +128,25 @@ export class Store {
   commit(recs, opt = {}) {
     if (!recs.length) return;
     for (const r of recs) {
+      if (!opt.fromSync) this.markDirty(r.id);
       this.records.set(r.id, r);
-      if (!opt.fromSync && this.settings.syncUrl) this.dirty.add(r.id);
     }
     native.put(recs);
-    if (this.settings.syncUrl) native.setKv('dirty', [...this.dirty]);
+    this.saveDirty();
     this.emit();
     if (!opt.fromSync) this.scheduleSync();
+  }
+  /** Vor dem Ändern merken, welcher Stand zuletzt gemeinsam war. @param {string} id */
+  markDirty(id) {
+    if (!this.settings.syncUrl) return;
+    const prev = this.records.get(id);
+    if (prev && !this.dirty.has(id)) this.base[id] = prev;
+    this.dirty.add(id);
+  }
+  saveDirty() {
+    if (!this.settings.syncUrl) return;
+    native.setKv('dirty', [...this.dirty]);
+    native.setKv('base', this.base);
   }
   /** Immer neuer als der Vorgänger, auch wenn die Uhr mal springt. @param {any} [prev] */
   stamp(prev) {
@@ -145,7 +177,7 @@ export class Store {
 
   /** @param {string} child @param {Event['type']} type @param {number} start @param {number|null} end @param {any} [data] @param {string} [note] @returns {Event} */
   add(child, type, start, end, data = {}, note = '') {
-    const rec = /** @type {Event} */ ({ id: uid(), kind: 'event', child, type, start, end, data, note, updatedAt: this.stamp() });
+    const rec = /** @type {Event} */ ({ id: uid(), kind: 'event', child, type, start, end, data, note, by: this.settings.deviceId, updatedAt: this.stamp() });
     this.commit([rec]);
     return rec;
   }
@@ -226,16 +258,77 @@ export class Store {
     return Math.min(t, e.start);
   }
 
-  /** Haben beide Handys gleichzeitig einen Timer gestartet, bleibt der frühere. */
+  /** Nach dem Abgleich aufräumen, was sich ohne Rückfrage klären lässt. */
   reconcile() {
     /** @type {any[]} */ const fix = [];
+    // Kind wurde zusammengelegt: Einträge nachziehen, die das andere Handy noch zum alten Kind eingetragen hat
+    const into = new Map([...this.records.values()].filter((r) => r.kind === 'child' && r.mergedInto).map((r) => [r.id, r.mergedInto]));
+    if (into.size) {
+      const target = (/** @type {string} */ id) => { let t = id; for (let i = 0; i < 8 && into.has(t); i++) t = into.get(t); return t; };
+      for (const r of this.records.values()) if (r.kind === 'event' && into.has(r.child)) fix.push({ ...r, child: target(r.child), updatedAt: this.stamp(r) });
+      const cur = this.settings.currentChild;
+      if (cur && into.has(cur)) this.set({ currentChild: target(cur) });
+      if (fix.length) this.commit(fix.splice(0));
+    }
+    // Beide Handys haben gleichzeitig einen Timer gestartet: Der frühere bleibt
     for (const c of this.children) {
       for (const type of ['sleep', 'breast']) {
         const open = this.events.filter((e) => e.child === c.id && e.type === type && e.end == null);
-        for (const extra of open.slice(1)) fix.push({ ...extra, deleted: true, updatedAt: this.stamp(extra) });
+        for (const extra of open.slice(1)) fix.push({ ...extra, deleted: true, mergedInto: open[0].id, updatedAt: this.stamp(extra) });
       }
     }
     if (fix.length) this.commit(fix);
+  }
+
+  // ---- Verschiedene Stände
+  /** Offene Fragen, die wichtigste zuerst: doppelte Kinder, verschieden geänderte und doppelt eingetragene Einträge.
+   *  @returns {({kind:'twin'|'double', a:any, b:any} | {kind:'clash', id:string, a:any, b:any})[]} */
+  get questions() {
+    if (this._questionsVersion === this.version) return this._questions ?? [];
+    /** @type {any[]} */ const out = [];
+    const kids = this.children;
+    kids.forEach((a, i) => { for (const b of kids.slice(i + 1)) if (looksTwin(a, b)) out.push({ kind: 'twin', a, b }); });
+    for (const c of this.settings.clashes) if (this.records.get(c.id)?.updatedAt === c.at) out.push({ kind: 'clash', id: c.id, a: c.mine, b: c.theirs });
+    const now = this.now();
+    const recent = this.events.filter((e) => (e.end ?? now) > now - 2 * DAY);
+    recent.forEach((a, i) => {
+      for (const b of recent.slice(i + 1)) {
+        if (b.start > (a.end ?? now) && b.start > a.start + 20 * MIN) break;
+        if (looksDouble(a, b, now)) out.push({ kind: 'double', a, b });
+      }
+    });
+    this._questions = out;
+    this._questionsVersion = this.version;
+    return out;
+  }
+  /** Bei verschieden geänderten Einträgen einen Stand festlegen. @param {string} id @param {any} chosen */
+  settle(id, chosen) {
+    const cur = this.records.get(id);
+    this.set({ clashes: this.settings.clashes.filter((c) => c.id !== id) });
+    if (cur && !sameContent(cur, chosen)) this.commit([{ ...chosen, deleted: !!chosen.deleted, updatedAt: this.stamp(cur) }]);
+  }
+  /** Doppelt eingetragen: einen behalten. @param {any} keep @param {any} drop @param {any} [data] */
+  joinEvents(keep, drop, data) {
+    const recs = [{ ...drop, deleted: true, mergedInto: keep.id, updatedAt: this.stamp(drop) }];
+    if (data) recs.push({ ...keep, data: { ...keep.data, ...data }, updatedAt: this.stamp(keep) });
+    this.commit(recs);
+  }
+  /** Kein Doppel: beide behalten und auf keinem Handy mehr fragen. @param {any} a @param {any} b */
+  keepBoth(a, b) {
+    const [x, y] = a.id < b.id ? [a, b] : [b, a];
+    this.update(x.id, /** @type {any} */ ({ distinct: [...(x.distinct ?? []), y.id] }));
+  }
+  /** Zwei Kinder zu einem machen. Beide Handys kommen unabhängig voneinander zum selben Ergebnis. @param {string} x @param {string} y */
+  joinChildren(x, y) {
+    const [keep, drop] = [x, y].sort().map((id) => this.records.get(id));
+    const [older, newer] = keep.updatedAt <= drop.updatedAt ? [keep, drop] : [drop, keep];
+    const filled = Object.fromEntries(Object.entries(newer).filter(([, v]) => v != null));
+    this.commit([
+      { ...older, ...filled, id: keep.id, updatedAt: this.stamp(newer) },
+      { ...drop, deleted: true, mergedInto: keep.id, updatedAt: this.stamp(drop) },
+    ]);
+    this.set({ currentChild: keep.id });
+    this.reconcile();
   }
 
   /** Änderungen aus Benachrichtigungen (Android) übernehmen. @param {any[]} recs */
@@ -244,12 +337,12 @@ export class Store {
     for (const r of recs) {
       const cur = this.records.get(r.id);
       if (cur && cur.updatedAt >= r.updatedAt) continue;
+      this.markDirty(r.id);
       this.records.set(r.id, r);
-      if (this.settings.syncUrl) this.dirty.add(r.id);
       n++;
     }
     if (!n) return;
-    if (this.settings.syncUrl) native.setKv('dirty', [...this.dirty]);
+    this.saveDirty();
     this.emit();
     this.scheduleSync();
   }
@@ -270,17 +363,29 @@ export class Store {
     this.syncState = 'busy';
     this.emit();
     const sent = [...this.dirty].map((id) => this.records.get(id)).filter(Boolean);
+    const bases = Object.fromEntries(sent.filter((r) => this.base[r.id]).map((r) => [r.id, this.base[r.id].updatedAt]));
+    const cursor = this.settings.syncCursor;
+    const device = { id: this.settings.deviceId, name: this.settings.deviceName, app: native.appVersion() };
     try {
-      const res = await native.postJson(`${syncUrl.replace(/\/+$/, '')}/sync`, syncToken, { cursor: this.settings.syncCursor, changes: sent });
-      for (const r of sent) if (this.records.get(r.id)?.updatedAt === r.updatedAt) this.dirty.delete(r.id);
-      native.setKv('dirty', [...this.dirty]);
-      const incoming = res.changes.filter((/** @type {any} */ r) => (this.records.get(r.id)?.updatedAt ?? 0) < r.updatedAt);
+      const res = await native.postJson(`${syncUrl.replace(/\/+$/, '')}/sync`, syncToken, { v: PROTOCOL, cursor, changes: sent, bases, device });
+      if (syncUrl !== this.settings.syncUrl) return;
       this.syncState = 'idle';
       this.syncError = '';
-      this.commit(incoming, { fromSync: true });
-      this.set({ syncCursor: res.cursor, syncedAt: this.now() });
-      if (incoming.length) this.reconcile();
+      this.take(sent, res);
+      this.serverOld = res.v !== PROTOCOL;
+      this.clockOff = res.now ? this.now() - res.now : 0;
+      // Server neu aufgesetzt oder aus einer alten Sicherung: Er bekommt alles noch einmal
+      const reset = res.cursor < cursor || (!!res.server && !!this.settings.syncServer && res.server !== this.settings.syncServer);
+      if (reset) {
+        this.dirty = new Set(this.records.keys());
+        this.base = {};
+        this.saveDirty();
+        this._again = true;
+      }
+      this.set({ syncCursor: reset ? 0 : res.cursor, syncedAt: this.now(), syncServer: res.server ?? '', devices: res.devices ?? [] });
+      if (res.changes.length || res.conflicts?.length) this.reconcile();
     } catch (e) {
+      if (syncUrl !== this.settings.syncUrl) return;
       this.syncState = 'error';
       this.syncError = String(/** @type {any} */ (e)?.message ?? e);
       this.emit();
@@ -290,11 +395,50 @@ export class Store {
       this.scheduleSync(50);
     }
   }
+  /** Antwort des Servers einarbeiten. @param {any[]} sent @param {{changes:any[], conflicts?:any[]}} res */
+  take(sent, res) {
+    const refused = new Set((res.conflicts ?? []).map((r) => r.id));
+    for (const r of sent) {
+      if (refused.has(r.id)) continue;
+      if (this.records.get(r.id)?.updatedAt === r.updatedAt) {
+        this.dirty.delete(r.id);
+        delete this.base[r.id];
+      } else this.base[r.id] = r; // während der Übertragung weiter geändert
+    }
+    /** @type {any[]} */ const plain = [];
+    /** @type {any[]} */ const clashes = [];
+    for (const theirs of [...(res.conflicts ?? []), ...res.changes]) {
+      const mine = this.records.get(theirs.id);
+      if (!mine || !this.dirty.has(theirs.id)) {
+        if ((mine?.updatedAt ?? 0) < theirs.updatedAt) plain.push(theirs);
+        continue;
+      }
+      const { rec, clash } = merge3(this.base[theirs.id] ?? null, mine, theirs);
+      if (sameContent(rec, theirs) && !clash) {
+        this.dirty.delete(theirs.id);
+        delete this.base[theirs.id];
+        plain.push(theirs);
+        continue;
+      }
+      const next = { ...rec, updatedAt: Math.max(this.stamp(mine), theirs.updatedAt + 1) };
+      this.base[theirs.id] = theirs;
+      plain.push(next);
+      this._again = true;
+      if (clash) clashes.push({ id: next.id, at: next.updatedAt, mine, theirs });
+    }
+    this.commit(plain, { fromSync: true });
+    this.saveDirty();
+    if (clashes.length) this.set({ clashes: [...this.settings.clashes.filter((c) => !clashes.some((n) => n.id === c.id)), ...clashes].slice(-30) });
+  }
   /** Neuer Server: alles noch einmal senden. @param {string} url @param {string} token */
   connect(url, token) {
     this.dirty = new Set(url.trim() ? this.records.keys() : []);
+    this.base = {};
     native.setKv('dirty', [...this.dirty]);
-    this.set({ syncUrl: url.trim(), syncToken: token.trim(), syncCursor: 0, syncedAt: 0 });
+    native.setKv('base', {});
+    this.set({ syncUrl: url.trim(), syncToken: token.trim(), syncCursor: 0, syncedAt: 0, syncServer: '', devices: [], clashes: [] });
+    this.serverOld = false;
+    this.clockOff = 0;
     this.syncState = url.trim() ? 'idle' : 'off';
     this.syncError = '';
     this.emit();

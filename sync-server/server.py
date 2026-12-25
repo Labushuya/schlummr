@@ -2,7 +2,8 @@
 """schlummr-Abgleich: kleiner Server fürs Heimnetz, nur Python-Standardbibliothek.
 
 Nimmt Änderungen entgegen und gibt zurück, was das anfragende Handy noch nicht kennt.
-Bei Konflikten gewinnt der Datensatz mit dem neueren `updatedAt`.
+Kennt der Absender den hier gespeicherten Stand nicht, bekommt er ihn als Konflikt zurück und führt beide zusammen.
+Bis dahin wird nichts überschrieben. Ältere Apps ohne `bases` arbeiten weiter wie bisher: der neuere Stand gewinnt.
 
 Umgebung: SCHLUMMR_TOKEN (Pflicht, mind. 16 Zeichen), SCHLUMMR_DB, SCHLUMMR_PORT, SCHLUMMR_WEB (optional: Web-Ordner ausliefern)
 """
@@ -13,10 +14,13 @@ import os
 import sqlite3
 import sys
 import threading
+import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 MAX_BODY = 8 * 1024 * 1024
+PROTOCOL = 2
 
 
 class Db:
@@ -25,20 +29,38 @@ class Db:
         self.con = sqlite3.connect(path, check_same_thread=False)
         self.con.execute("PRAGMA journal_mode=WAL")
         self.con.execute("CREATE TABLE IF NOT EXISTS rec(id TEXT PRIMARY KEY, updated INTEGER NOT NULL, seq INTEGER NOT NULL, json TEXT NOT NULL)")
+        if "dev" not in [c[1] for c in self.con.execute("PRAGMA table_info(rec)")]:
+            self.con.execute("ALTER TABLE rec ADD COLUMN dev TEXT NOT NULL DEFAULT ''")
         self.con.execute("CREATE INDEX IF NOT EXISTS rec_seq ON rec(seq)")
+        self.con.execute("CREATE TABLE IF NOT EXISTS device(id TEXT PRIMARY KEY, name TEXT NOT NULL, app TEXT NOT NULL, seen INTEGER NOT NULL)")
+        self.con.execute("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
+        self.con.execute("INSERT OR IGNORE INTO meta VALUES('server', ?)", (uuid.uuid4().hex,))
+        self.server = self.con.execute("SELECT v FROM meta WHERE k='server'").fetchone()[0]
         self.con.commit()
 
-    def sync(self, cursor, changes):
+    def sync(self, cursor, changes, bases=None, device=None):
+        now = int(time.time() * 1000)
+        bases, dev = bases or {}, (device or {}).get("id", "")
         with self.lock, self.con:
+            if dev:
+                self.con.execute(
+                    "INSERT INTO device VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, app=excluded.app, seen=excluded.seen",
+                    (dev, device.get("name", ""), device.get("app", ""), now),
+                )
             seq = self.con.execute("SELECT COALESCE(MAX(seq),0) FROM rec").fetchone()[0]
             # Server neu aufgesetzt: Handy kennt einen Stand, den es hier nicht gibt.
             if cursor > seq:
                 cursor = 0
-            sent = {}
-            answer = {}
+            sent, answer, conflicts = {}, {}, {}
             for r in changes:
                 rid, updated = r["id"], int(r["updatedAt"])
-                row = self.con.execute("SELECT updated, json FROM rec WHERE id=?", (rid,)).fetchone()
+                row = self.con.execute("SELECT updated, json, dev FROM rec WHERE id=?", (rid,)).fetchone()
+                if row and row[0] == updated and json.loads(row[1]) == r:
+                    continue
+                # Vom selben Handy zuletzt geschrieben: Dann ist es nur eine Fortsetzung, auch wenn die Antwort verloren ging.
+                if row and rid in bases and bases[rid] != row[0] and not (dev and row[2] == dev):
+                    conflicts[rid] = json.loads(row[1])
+                    continue
                 if row and row[0] >= updated:
                     if row[0] > updated:
                         answer[rid] = json.loads(row[1])
@@ -46,17 +68,23 @@ class Db:
                 seq += 1
                 sent[rid] = updated
                 self.con.execute(
-                    "INSERT INTO rec(id,updated,seq,json) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated, seq=excluded.seq, json=excluded.json",
-                    (rid, updated, seq, json.dumps(r, ensure_ascii=False, separators=(",", ":"))),
+                    "INSERT INTO rec(id,updated,seq,json,dev) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated, seq=excluded.seq, json=excluded.json, dev=excluded.dev",
+                    (rid, updated, seq, json.dumps(r, ensure_ascii=False, separators=(",", ":")), dev),
                 )
             for rid, updated, js in self.con.execute("SELECT id, updated, json FROM rec WHERE seq>? ORDER BY seq", (cursor,)):
-                if sent.get(rid) != updated:
+                if sent.get(rid) != updated and rid not in conflicts:
                     answer[rid] = json.loads(js)
-            return {"cursor": seq, "changes": list(answer.values())}
+            devices = [dict(zip(("id", "name", "app", "seen"), d)) for d in self.con.execute("SELECT id, name, app, seen FROM device ORDER BY seen DESC LIMIT 12")]
+        return {"v": PROTOCOL, "server": self.server, "now": now, "cursor": seq, "changes": list(answer.values()), "conflicts": list(conflicts.values()), "devices": devices}
 
 
 def valid(body):
     if not isinstance(body, dict) or not isinstance(body.get("cursor"), int) or not isinstance(body.get("changes"), list):
+        return False
+    bases, device = body.get("bases", {}), body.get("device", {})
+    if not isinstance(bases, dict) or not all(isinstance(v, (int, float)) for v in bases.values()):
+        return False
+    if not isinstance(device, dict) or not all(isinstance(device.get(k, ""), str) and len(device.get(k, "")) <= 64 for k in ("id", "name", "app")):
         return False
     return all(
         isinstance(r, dict) and isinstance(r.get("id"), str) and 0 < len(r["id"]) <= 64
@@ -105,7 +133,7 @@ def make_handler(db, token, web):
                 return self.reply(400)
             if not valid(body):
                 return self.reply(400)
-            self.reply(200, json.dumps(db.sync(body["cursor"], body["changes"]), ensure_ascii=False).encode())
+            self.reply(200, json.dumps(db.sync(body["cursor"], body["changes"], body.get("bases"), body.get("device")), ensure_ascii=False).encode())
 
         def do_GET(self):
             path = self.path.split("?")[0]

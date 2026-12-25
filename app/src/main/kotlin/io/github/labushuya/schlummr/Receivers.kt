@@ -23,8 +23,8 @@ class ActionReceiver : BroadcastReceiver() {
             else -> return
         }
         val list = JSONArray().put(changed)
+        db.markDirty(rec)
         db.put(list)
-        db.markDirty(id)
         if (intent.action == STOP_SLEEP) Live.afterSleepStopped(context, changed) else Live.afterFeedChanged(context, changed, now)
         MainActivity.notifyRecords(list)
     }

@@ -2,10 +2,19 @@
 
 Versionen nach [SemVer](https://semver.org/lang/de/). Der Abschnitt einer Version erscheint auch in der App, sobald sie als Update bereitliegt.
 
+## 0.3.0
+
+- Zwei Handys: Ändert ihr denselben Eintrag, führt die App beide Stände zusammen und fragt nur nach, wenn sie sich widersprechen
+- Doppelt eingetragene Windeln, Mahlzeiten und Schlafzeiten werden erkannt und mit einem Tipp zusammengelegt
+- Dasselbe Kind auf beiden Handys angelegt? Die App legt es zusammen, alle Einträge bleiben
+- Das zweite Handy verbindet sich direkt beim ersten Start
+- Alle verbundenen Handys mit Version und letztem Abgleich auf einen Blick
+- Einstellungen neu geordnet: vier Bereiche, der aktuelle Stand steht direkt dabei
+- Bei jedem Update steht kurz da, was neu ist
+
 ## 0.2.1
 
-- Play Protect sperrt die App nicht mehr: Android fragt jetzt vor jedem Update nach, statt es still einzuspielen
-- Updates kommen weiterhin direkt in der App
+- Android fragt jetzt vor jedem Update nach, bevor es installiert wird
 
 ## 0.2.0
 

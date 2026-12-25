@@ -49,13 +49,27 @@ Die Vorhersagen sind Schätzungen aus Richtwerten und Verlauf, keine Messung und
 
 Der Server ist eine einzelne Python-Datei und läuft zum Beispiel auf einem Raspberry Pi.
 
-    cd sync-server
+    git clone https://github.com/Labushuya/schlummr.git
+    cd schlummr/sync-server
     echo "SCHLUMMR_TOKEN=$(openssl rand -hex 16)" > .env
     docker compose up -d --build
 
-In der App unter Einstellungen, Zweites Handy, auf beiden Geräten die Adresse (`http://<IP>:8787`) und den Schlüssel aus `.env` eintragen.
+Der Container startet nach einem Neustart des Geräts von selbst wieder (`restart: unless-stopped`), sofern Docker beim Hochfahren startet: `systemctl is-enabled docker`.
 
-- Beide Handys funktionieren auch ohne Verbindung und holen den Abgleich nach. Bei Konflikten gewinnt die neuere Änderung.
+**Erstes Handy:** Einstellungen, Zwei Handys, Adresse (`http://<IP>:8787`) und Schlüssel aus `.env` eintragen.
+**Zweites Handy:** gleich auf der ersten Seite „Mit einem anderen Handy verbinden“ und dasselbe eintragen. Das Kind kommt dann von selbst.
+
+**Mit Traefik:** `docker-compose.traefik.yml` ergänzt einen Router für einen eigenen Namen. In `.env` zusätzlich:
+
+    SCHLUMMR_HOST=schlummr.example.lan
+    COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml
+
+Bei HTTPS mit eigenem Zertifikat muss dessen Stammzertifikat auf beiden Handys installiert sein, sonst lehnt Android die Verbindung ab. Ohne das bleibt `http://<IP>:8787`.
+
+**Server aktualisieren:** `git pull && docker compose up -d --build`. Die Daten liegen im Volume und bleiben erhalten.
+
+- Beide Handys funktionieren auch ohne Verbindung und holen den Abgleich nach.
+- Verschiedene Stände werden je Angabe zusammengeführt. Nur wenn ihr dieselbe Angabe verschieden geändert habt, fragt die App nach. Doppelt eingetragene Einträge und doppelt angelegte Kinder lassen sich zusammenlegen.
 - Abgeglichen wird beim Öffnen, nach jeder Eingabe und alle 30 Sekunden, solange die App offen ist.
 - Die Verbindung ist unverschlüsselt und nur fürs eigene WLAN gedacht. Den Port nicht ins Internet freigeben, von unterwegs ein VPN nutzen.
 
