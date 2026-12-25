@@ -2,11 +2,14 @@
 """Bedient die App in einem laufenden Emulator über adb. Aufruf: geraetetest.py ALT.apk NEU.apk BILDER"""
 import hashlib
 import json
+import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -255,6 +258,80 @@ for change in ("cmd uimode night yes", "settings put system font_scale 1.15", "w
     sh(change)
     time.sleep(1.5)
 find("Was gab es", 10)
+sh("input keyevent 4")
+find("wach seit")
+
+step("Einladung öffnet die App, verbunden wird erst nach Zustimmung")
+TOKEN = secrets.token_hex(16)
+server = subprocess.Popen([sys.executable, str(Path(__file__).parent.parent / "sync-server/server.py")], env={**os.environ, "SCHLUMMR_TOKEN": TOKEN, "SCHLUMMR_DB": ":memory:", "SCHLUMMR_PORT": "9200"}, stderr=subprocess.DEVNULL)
+
+
+def peer(changes=()):
+    """Das zweite Handy: schickt Einträge und bekommt alles, was der Server kennt."""
+    body = json.dumps({"v": 2, "cursor": 0, "changes": list(changes), "bases": {}, "device": {"id": "zwei", "name": "Mamas Handy", "app": "0.4.0"}}).encode()
+    req = urllib.request.Request("http://127.0.0.1:9200/sync", body, {"Authorization": f"Bearer {TOKEN}"})
+    with urllib.request.urlopen(req, timeout=10) as res:
+        return json.load(res)["changes"]
+
+
+time.sleep(1)
+sh(f"am start -W -a android.intent.action.VIEW -d 'schlummr://verbinden?u=http%3A%2F%2F10.0.2.2%3A9200&t={TOKEN}'")
+find("Die Angaben kommen vom anderen Handy")
+assert not peer(), "Schon vor der Zustimmung verbunden"
+tap("^Verbinden und abgleichen$")
+find("Abgeglichen um", 40)
+shot("verbunden")
+sh("input keyevent 4")
+kid = next(x["id"] for x in peer() if x["kind"] == "child")
+
+step("Abgleich bei beendeter App: Schlaf vom anderen Handy erscheint als Timer")
+sh("input keyevent 3")
+time.sleep(2)
+sh(f"am kill {PKG}")
+until("App läuft noch", lambda: not sh(f"pidof {PKG}", check=False).strip(), 15)
+assert "Mila schläft" not in notes()
+t = int(sh("date +%s%3N")) - 5 * 60_000
+peer([{"id": "f" * 24, "kind": "event", "child": kid, "type": "sleep", "start": t, "end": None, "data": {}, "note": "", "by": "zwei", "updatedAt": t}])
+assert "JOB #" in sh(f"dumpsys jobscheduler {PKG}"), "Keine Hintergrundaufgabe geplant"
+print("  ", sh(f"cmd jobscheduler run -f {PKG} 1").strip())
+until("Der Schlaf vom anderen Handy fehlt", lambda: "Mila schläft" in notes(), 90)
+shot("schlaf-vom-anderen-handy")
+
+step("Widget-Tasten tragen ein und gleichen ab, ohne die App zu öffnen")
+sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_SLEEP")
+until("Schlaf läuft weiter", lambda: "Mila schläft" not in notes(), 30)
+until("Ende kommt nicht am Server an", lambda: any(x["id"] == "f" * 24 and x.get("end") for x in peer()), 90)
+before = sum(x.get("type") == "diaper" for x in peer())
+sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_DIRTY")
+until("Windel kommt nicht am Server an", lambda: sum(x.get("type") == "diaper" for x in peer()) == before + 1, 90)
+
+step("Widget auf dem Startbildschirm")
+launch()
+find("Windel groß")
+tap("^Einstellungen")
+tap("^Widget")
+tap("(?i)^(add to home screen|add automatically|automatically add|hinzufügen|add)$", 40)
+until("Widget fehlt", lambda: re.search(r"(?s)Widgets:.*TodayWidget", sh("dumpsys appwidget")), 30)
+sh("input keyevent 3")
+time.sleep(4)
+shot("widget")
+assert not re.search(r"AppWidgetHostView.*(Error|rror inflating)", adb("logcat", "-d", timeout=60)), "Das Widget lässt sich nicht zeichnen"
+
+step("Automatische Sicherung in einen eigenen Ordner")
+sh("mkdir -p /sdcard/Documents")
+launch()
+tap("^Automatisch sichern")
+tap("^Ordner auswählen$")
+tap("(?i)^use this folder$", 40)
+tap("(?i)^allow$", 20)
+find("zuletzt heute um", 40)
+shot("sicherung")
+name = sh("ls /sdcard/Documents").strip()
+assert re.fullmatch(r"schlummr-auto-\d{4}-\d\d-\d\d\.json", name), name
+saved = json.loads(sh(f"cat /sdcard/Documents/{name}"))
+assert saved["format"] == "schlummr" and any(x.get("id") == "f" * 24 for x in saved["records"])
+sh("input keyevent 4")
+time.sleep(1)
 sh("input keyevent 4")
 find("wach seit")
 

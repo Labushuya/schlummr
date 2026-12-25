@@ -8,8 +8,8 @@ import { MIN, HOUR, DAY, WEEK, startOfDay, addDays, atMinute, minuteOfDay, fromI
  * @typedef {{id:string, kind:'child', name:string, birth:string, due?:string|null,
  *   bedtime?:number|null, morning?:number|null, palette?:'violett'|'pflaume', updatedAt:number, deleted?:boolean}} Child
  * @typedef {{side:'L'|'R', start:number, end:number|null}} Segment
- * @typedef {{id:string, kind:'event', child:string, type:'sleep'|'breast'|'bottle'|'solid'|'diaper'|'wake',
- *   start:number, end:number|null, data:any, note?:string, updatedAt:number, deleted?:boolean}} Event
+ * @typedef {{id:string, kind:'event', child:string, type:'sleep'|'breast'|'bottle'|'solid'|'diaper'|'wake'|'pump'|'growth',
+ *   start:number, end:number|null, data:any, note?:string, by?:string, updatedAt:number, deleted?:boolean}} Event
  */
 
 // ---------------------------------------------------------------- Alter
@@ -465,7 +465,7 @@ export function dayStats(child, events, day, now, model) {
   const end = startOfDay(addDays(day, 1));
   /** @type {{a:number,b:number,night:boolean}[]} */
   const spans = [];
-  const r = { day, sleepDay: 0, sleepNight: 0, naps: 0, longest: 0, feeds: 0, breast: 0, left: 0, right: 0, bottles: 0, ml: 0, solids: 0, wet: 0, dirty: 0, diapers: 0, spans };
+  const r = { day, sleepDay: 0, sleepNight: 0, naps: 0, longest: 0, feeds: 0, breast: 0, left: 0, right: 0, bottles: 0, ml: 0, solids: 0, wet: 0, dirty: 0, diapers: 0, pumps: 0, pumped: 0, spans };
   for (const e of events) {
     if (e.child !== child.id || e.deleted) continue;
     if (e.type === 'sleep') {
@@ -495,6 +495,9 @@ export function dayStats(child, events, day, now, model) {
       r.ml += e.data.ml || 0;
     } else if (e.type === 'solid') {
       r.solids++;
+    } else if (e.type === 'pump') {
+      r.pumps++;
+      r.pumped += e.data.ml || 0;
     } else if (e.type === 'diaper') {
       r.diapers++;
       if (e.data.wet) r.wet++;

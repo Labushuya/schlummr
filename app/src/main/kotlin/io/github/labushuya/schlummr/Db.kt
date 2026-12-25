@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 
 /**
  * Ablage der Datensätze als JSON plus ein kleiner Schlüssel-Wert-Speicher.
@@ -95,15 +96,32 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context, "schl
             if (c.moveToFirst()) c.getString(0) else null
         }
 
-    /** Merkt vor, dass dieser Datensatz gesendet werden muss, und welcher Stand vorher gemeinsam war. Gegenstück: markDirty in js/store.js */
+    /** Textwert aus dem Schlüssel-Wert-Speicher, sonst leer. */
+    fun text(key: String): String = getKv(key)?.let { runCatching { JSONTokener(it).nextValue() as? String }.getOrNull() } ?: ""
+
+    /**
+     * Merkt vor, dass dieser Datensatz gesendet werden muss, und welcher Stand vorher gemeinsam war (null: neu).
+     * Gegenstück: markDirty in js/store.js
+     */
     @Synchronized
-    fun markDirty(before: JSONObject) {
-        val id = before.getString("id")
-        if ((getKv("syncUrl") ?: "\"\"") == "\"\"") return
+    fun markDirty(id: String, before: JSONObject?) {
+        if (text("syncUrl").isEmpty()) return
         val list = JSONArray(getKv("dirty") ?: "[]")
         for (i in 0 until list.length()) if (list.getString(i) == id) return
-        setKv("base", JSONObject(getKv("base") ?: "{}").put(id, before).toString())
+        if (before != null) setKv("base", JSONObject(getKv("base") ?: "{}").put(id, before).toString())
         setKv("dirty", list.put(id).toString())
+    }
+
+    /** Alle Datensätze im Format der Sicherung, siehe backup() in js/store.js */
+    fun backup(now: Long): String {
+        val out = StringBuilder("{\"format\":\"schlummr\",\"version\":1,\"exportedAt\":").append(now).append(",\"settings\":{},\"records\":[")
+        readableDatabase.rawQuery("SELECT json FROM rec", null).use { c ->
+            while (c.moveToNext()) {
+                if (!c.isFirst) out.append(",\n")
+                out.append(c.getString(0))
+            }
+        }
+        return out.append("]}").toString()
     }
 
     companion object {

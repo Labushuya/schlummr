@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['app/**', 'tools/geraetetest.py', '.github/workflows/geraetetest.yml', 'gradle/**']
+    paths: ['app/**', 'sync-server/**', 'tools/geraetetest.py', '.github/workflows/geraetetest.yml', 'gradle/**']
 permissions:
   contents: read
 concurrency:

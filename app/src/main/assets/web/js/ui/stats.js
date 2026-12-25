@@ -1,6 +1,7 @@
 import { html, useState } from '../../vendor/preact-htm.js';
 import { DAY, HOUR, MIN, addDays, dayName, dayShort, duration, startOfDay } from '../time.js';
 import { ageOf, dayStats, last24h, normsAt } from '../rhythm.js';
+import { cm, kg } from '../labels.js';
 import { Choice, useApp, useWidth } from './common.js';
 
 const avg = (/** @type {number[]} */ xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -10,7 +11,7 @@ const de = (/** @type {number} */ n) => n.toLocaleString('de-DE', { maximumFract
 function Bars({ days, series, max, band, unit, sel, onSel, label }) {
   const [box, width] = useWidth();
   const h = 132;
-  const left = 26;
+  const left = max >= 100 ? 34 : 26;
   const top = 8;
   const step = (width - left) / days.length;
   const bw = Math.min(26, Math.max(4, step * 0.62));
@@ -59,6 +60,47 @@ function Raster({ days, sel, onSel }) {
   </svg>` : null}</div>`;
 }
 
+/** Verlauf einer Messung über die Zeit. @param {{points:{t:number, v:number}[], show:(v:number)=>string, label:string}} p */
+function Line({ points, show, label }) {
+  const [box, width] = useWidth();
+  const h = 120;
+  const pad = 14;
+  const t0 = points[0].t;
+  const t1 = Math.max(points[points.length - 1].t, t0 + DAY);
+  const lo = Math.min(...points.map((p) => p.v));
+  const hi = Math.max(...points.map((p) => p.v));
+  const x = (/** @type {number} */ t) => pad + ((t - t0) / (t1 - t0)) * (width - 2 * pad);
+  const y = (/** @type {number} */ v) => 26 + (1 - (hi === lo ? 0.5 : (v - lo) / (hi - lo))) * (h - 58);
+  const day = (/** @type {number} */ t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
+  const last = points[points.length - 1];
+  return html`<div class="chart" ref=${box}>${width ? html`<svg width=${width} height=${h + 20} role="img" aria-label=${label}>
+    <line class="grid" x1="0" x2=${width} y1=${h} y2=${h} />
+    ${points.length > 1 ? html`<path class="growth-line" d=${points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join('')} />` : null}
+    ${points.map((p) => html`<circle class="growth-dot" cx=${x(p.t)} cy=${y(p.v)} r="4.5" />`)}
+    ${points.length > 1 ? html`<text class="axis" x=${x(t0)} y=${y(points[0].v) + (points[1].v >= points[0].v ? 20 : -11)} text-anchor="start">${show(points[0].v)}</text><text class="axis" x="0" y=${h + 16}>${day(t0)}</text>` : null}
+    <text class="axis strong" x=${points.length > 1 ? x(last.t) : x(t0)} y=${y(last.v) - 11} text-anchor=${points.length > 1 ? 'end' : 'start'}>${show(last.v)}</text>
+    <text class="axis" x=${width} y=${h + 16} text-anchor="end">${day(last.t)}</text>
+  </svg>` : null}</div>`;
+}
+
+/** Gewicht, Größe und Kopfumfang, unabhängig vom gewählten Zeitraum. */
+function Growth() {
+  const { store, openSheet } = useApp();
+  const list = store.events.filter((e) => e.child === store.child?.id && e.type === 'growth');
+  if (!list.length) return null;
+  const of = (/** @type {string} */ k) => list.filter((e) => e.data[k]).map((e) => ({ t: e.start, v: e.data[k] }));
+  const [g, mm, head] = [of('g'), of('mm'), of('head')];
+  const [a, b] = g.slice(-2);
+  const diff = b ? b.v - a.v : 0;
+  const span = b ? Math.max(1, Math.round((b.t - a.t) / DAY)) : 0;
+  return html`<section><div class="head-row"><h2>Gewicht und Größe</h2><button class="link" onClick=${() => openSheet({ kind: 'new', type: 'growth' })}>Neue Messung</button></div>
+    ${g.length ? html`<${Line} points=${g} show=${kg} label="Gewicht im Verlauf" />` : null}
+    ${b ? html`<p>${diff >= 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('de-DE')} g in ${span} ${span === 1 ? 'Tag' : 'Tagen'}</p>` : null}
+    ${mm.length ? html`<${Line} points=${mm} show=${cm} label="Größe im Verlauf" />` : null}
+    ${head.length ? html`<p>Kopfumfang zuletzt ${cm(head[head.length - 1].v)}</p>` : null}
+    <p class="quiet small">Die App zeigt nur den Verlauf. Ob er passt, sehen Hebamme und Kinderarztpraxis an den Kurven im gelben U-Heft.</p></section>`;
+}
+
 export function Stats() {
   const { store, status, now } = useApp();
   const [range, setRange] = useState(7);
@@ -82,6 +124,7 @@ export function Stats() {
   const sides = full.reduce((a, x) => ({ L: a.L + x.left, R: a.R + x.right }), { L: 0, R: 0 });
   const maxFeed = Math.max(6, ...days.map((x) => x.feeds));
   const maxDiaper = Math.max(6, ...days.map((x) => x.wet + x.dirty));
+  const maxPump = Math.max(200, Math.ceil(Math.max(...days.map((x) => x.pumped)) / 200) * 200);
   const pick = (/** @type {number} */ k) => setSel(k);
 
   return html`<main class="page">
@@ -110,7 +153,11 @@ export function Stats() {
       <${Bars} label="Windeln pro Tag" days=${days} max=${Math.ceil(maxDiaper / 3) * 3} unit=${3} sel=${i} onSel=${pick}
         series=${[{ key: 'w', cls: 'wet', name: 'Klein', val: (/** @type {any} */ x) => x.wet }, { key: 'd', cls: 'dirty', name: 'Groß', val: (/** @type {any} */ x) => x.dirty }]} />
       <ul class="legend"><li><i class="wet"></i>Klein</li><li><i class="dirty"></i>Groß</li></ul>
-      <p class="quiet small">Eine Windel mit beidem zählt einmal klein und einmal groß.</p></section></div>
+      <p class="quiet small">Eine Windel mit beidem zählt einmal klein und einmal groß.</p></section>
+
+    ${days.some((x) => x.pumps) ? html`<section><h2>Abgepumpt pro Tag${full.some((x) => x.pumps) ? `, im Schnitt ${Math.round(avg(full.filter((x) => x.pumps).map((x) => x.pumped)))} ml` : ''}</h2>
+      <${Bars} label="Abgepumpte Milch pro Tag in ml" days=${days} max=${maxPump} unit=${maxPump / 2} sel=${i} onSel=${pick} series=${[{ key: 'p', cls: 'pump', name: 'Abgepumpt', val: (/** @type {any} */ x) => x.pumped }]} /></section>` : null}
+    <${Growth} /></div>
 
     <section class="pickday" aria-live="polite"><h2>${dayName(d.day, now)} im Detail</h2>
       <dl class="facts">
@@ -120,6 +167,7 @@ export function Stats() {
         <div><dt>Gestillt</dt><dd>${d.breast}-mal${d.left + d.right > 0 ? `, links ${Math.round(d.left / MIN)} min, rechts ${Math.round(d.right / MIN)} min` : ''}</dd></div>
         <div><dt>Flasche</dt><dd>${d.bottles}-mal${d.ml ? `, ${d.ml} ml` : ''}</dd></div>
         ${d.solids ? html`<div><dt>Brei</dt><dd>${d.solids}-mal</dd></div>` : null}
+        ${d.pumps ? html`<div><dt>Abgepumpt</dt><dd>${d.pumps}-mal, ${d.pumped} ml</dd></div>` : null}
         <div><dt>Windeln</dt><dd>${d.wet} klein, ${d.dirty} groß</dd></div>
       </dl>
       <p class="quiet small">Auf einen Tag in den Diagrammen tippen, um ihn hier zu sehen.</p></section>

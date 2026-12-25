@@ -1,15 +1,15 @@
 import { html, useState } from '../../vendor/preact-htm.js';
 import { HOUR, MIN, clock, duration } from '../time.js';
 import { ageOf, sideTotals } from '../rhythm.js';
-import { AMOUNT, BOTTLE, STOOL, TEXTURE, TYPE, stoolHint } from '../labels.js';
-import { Choice, Sheet, Stepper, glyphOf, toneOf, useApp } from './common.js';
+import { AMOUNT, BOTTLE, PUMP, STOOL, TEXTURE, TYPE, stoolHint } from '../labels.js';
+import { Choice, Sheet, Stepper, glyphOf, phoneName, toneOf, useApp } from './common.js';
 import { Badge, Glyph } from './icons.js';
 import { TimeField } from './time-input.js';
 
 /** Was soll nachgetragen werden? */
 export function PickSheet() {
   const { closeSheet, openSheet } = useApp();
-  const items = [['sleep', 'Schlaf', 'sleep'], ['breast', 'Stillen', 'breast'], ['bottle', 'Flasche', 'bottle'], ['solid', 'Brei', 'solid'], ['wet', 'Windel', 'diaper'], ['wake', 'Aufgewacht', 'wake']];
+  const items = [['sleep', 'Schlaf', 'sleep'], ['breast', 'Stillen', 'breast'], ['bottle', 'Flasche', 'bottle'], ['solid', 'Brei', 'solid'], ['wet', 'Windel', 'diaper'], ['pump', 'Abpumpen', 'pump'], ['growth', 'Gewicht, Größe', 'growth'], ['wake', 'Aufgewacht', 'wake']];
   return html`<${Sheet} title="Nachtragen" onClose=${closeSheet}>
     <div class="grid3">${items.map(([tone, label, type]) => html`<button onClick=${() => openSheet({ kind: 'new', type })}><${Badge} tone=${tone} size=${58} /><b>${label}</b></button>`)}</div>
   <//>`;
@@ -22,6 +22,7 @@ function draft(type, t) {
     case 'sleep': return { ...base, start: t - HOUR };
     case 'breast': return { ...base, start: t - 20 * MIN, data: { segments: [{ side: 'L', start: t - 20 * MIN, end: t - 10 * MIN }, { side: 'R', start: t - 10 * MIN, end: t }] } };
     case 'bottle': return { ...base, data: { ml: 90, what: 'pre' } };
+    case 'pump': return { ...base, data: { ml: 80, side: 'B' } };
     case 'solid': return { ...base, data: { food: '', amount: 'some' } };
     case 'diaper': return { ...base, data: { wet: true, dirty: false } };
     default: return base;
@@ -39,11 +40,39 @@ const StoolColors = ({ value, onChange }) => html`<div class="swatches" role="ra
     <svg width="34" height="34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill=${c.hex} /></svg><span>${c.name}</span></button>`)}
 </div>`;
 
+/** Gewicht, Größe und Kopfumfang. Eingegeben wird mit Komma, gespeichert in Gramm und Millimetern. */
+const GROWTH = /** @type {const} */ ([['g', 'Gewicht in Gramm', 1, 300, 30_000, 'zum Beispiel 5420'], ['mm', 'Größe in cm', 10, 250, 1300, 'zum Beispiel 58,5'], ['head', 'Kopfumfang in cm', 10, 200, 600, 'zum Beispiel 39,5']]);
+/** @param {{data:any, onChange:(p:any)=>void}} p */
+function GrowthFields({ data, onChange }) {
+  const [text, setText] = useState(() => Object.fromEntries(GROWTH.map(([k, , f]) => [k, data[k] ? String(data[k] / f).replace('.', ',') : ''])));
+  const type = (/** @type {string} */ k, /** @type {number} */ f, /** @type {string} */ v) => {
+    setText({ ...text, [k]: v });
+    const n = Number(v.trim().replace(',', '.'));
+    onChange({ [k]: v.trim() === '' ? undefined : Math.round(n * f) });
+  };
+  return html`${GROWTH.map(([k, label, f, , , hint]) => html`<label class="field"><span>${label}</span><input type="text" inputmode="decimal" autocomplete="off" maxlength="7" placeholder=${hint} value=${text[k]} onInput=${(/** @type {any} */ x) => type(k, f, x.target.value)} /></label>`)}`;
+}
+/** Noch nichts eingetragen: Speichern geht nicht, aber ohne Ermahnung. */
+const EMPTY = ' ';
+/** @param {any} data */
+function growthError(data) {
+  const given = GROWTH.filter(([k]) => data[k] !== undefined);
+  if (!given.length) return EMPTY;
+  const bad = given.find(([k, , , lo, hi]) => !(data[k] >= lo && data[k] <= hi));
+  return bad ? `Stimmt der Wert bei „${bad[1]}“?` : '';
+}
+
 /** Anlegen und Ändern in einem Blatt. @param {{id?:string, type?:string}} p */
 export function EditSheet({ id, type }) {
   const { store, now, closeSheet, toast } = useApp();
   const orig = id ? store.records.get(id) : null;
-  const [e, setE] = useState(() => orig ?? { ...draft(type ?? 'sleep', Math.floor(now / MIN) * MIN), child: store.child?.id });
+  const [e, setE] = useState(() => {
+    if (orig) return orig;
+    const d = { ...draft(type ?? 'sleep', Math.floor(now / MIN) * MIN), child: store.child?.id };
+    // Beim Abpumpen mit den letzten Angaben beginnen
+    const last = type === 'pump' ? store.lastOf(d.child ?? '', ['pump']) : null;
+    return last ? { ...d, data: { ...last.data } } : d;
+  });
   const t0 = e.type === 'breast' ? sideTotals(e, now) : { L: 0, R: 0 };
   const [mins, setMins] = useState({ L: Math.round(t0.L / MIN), R: Math.round(t0.R / MIN) });
   const [touched, setTouched] = useState(false);
@@ -63,6 +92,8 @@ export function EditSheet({ id, type }) {
     if (o) error = `Überschneidet sich mit dem Schlaf von ${clock(o.start)} bis ${o.end ? clock(o.end) : 'jetzt'}.`;
   }
   if (!error && e.type === 'breast' && !live && mins.L + mins.R <= 0) error = 'Bitte mindestens eine Minute angeben.';
+
+  if (!error && e.type === 'growth') error = growthError(e.data);
 
   const setStart = (/** @type {number} */ start) => {
     if (!isSleep || live) return setE({ ...e, start });
@@ -113,14 +144,18 @@ export function EditSheet({ id, type }) {
       </div>` : null}
     ${e.type === 'bottle' ? html`<${Stepper} label="Menge" value=${e.data.ml} step=${10} min=${5} max=${400} unit="ml" onChange=${(/** @type {number} */ ml) => data({ ml })} />
       <${Choice} label="Inhalt" value=${e.data.what} onChange=${(/** @type {string} */ what) => data({ what })} options=${Object.entries(BOTTLE)} />` : null}
+    ${e.type === 'pump' ? html`<${Stepper} label="Menge" value=${e.data.ml} step=${10} min=${5} max=${500} unit="ml" onChange=${(/** @type {number} */ ml) => data({ ml })} />
+      <${Choice} label="Seite" value=${e.data.side} onChange=${(/** @type {string} */ side) => data({ side })} options=${Object.entries(PUMP)} />` : null}
+    ${e.type === 'growth' ? html`<${GrowthFields} data=${e.data} onChange=${data} />` : null}
     ${e.type === 'solid' ? html`<label class="field"><span>Was gab es?</span><input type="text" value=${e.data.food} maxlength="80" onInput=${(/** @type {any} */ x) => data({ food: x.target.value })} /></label>
       <${Choice} label="Menge" value=${e.data.amount} onChange=${(/** @type {string} */ amount) => data({ amount })} options=${Object.entries(AMOUNT)} />` : null}
     ${e.type === 'diaper' && e.data.dirty ? html`<${StoolColors} value=${e.data.color} onChange=${(/** @type {any} */ color) => data({ color })} />
       ${hint ? html`<p class="note" role="alert">${hint}</p>` : null}
       <${Choice} label="Beschaffenheit" value=${e.data.texture} onChange=${(/** @type {string} */ texture) => data({ texture })} options=${Object.entries(TEXTURE)} />` : null}
     <label class="field"><span>Notiz</span><input type="text" value=${e.note ?? ''} maxlength="300" onInput=${(/** @type {any} */ x) => setE({ ...e, note: x.target.value })} /></label>
-    ${error ? html`<p class="note" role="alert">${error}</p>` : null}
+    ${error && error !== EMPTY ? html`<p class="note" role="alert">${error}</p>` : null}
     <button class="primary" data-tone=${tone === 'both' || tone === 'dry' ? 'wet' : tone} disabled=${!!error} onClick=${save}>Speichern</button>
+    ${id && e.by && store.settings.devices.length > 1 ? html`<p class="quiet small center">Eingetragen von: ${phoneName(store, e.by)}</p>` : null}
     ${id ? html`<button class="link center-self" onClick=${remove}>Eintrag löschen</button>` : null}
   <//>`;
 }

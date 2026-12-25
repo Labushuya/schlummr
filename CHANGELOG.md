@@ -2,6 +2,17 @@
 
 Versionen nach [SemVer](https://semver.org/lang/de/). Der Abschnitt einer Version erscheint auch in der App, sobald sie als Update bereitliegt.
 
+## 0.4.0
+
+- Abgleich auch bei geschlossener App, etwa alle 15 Minuten: Timer und Erinnerungen stimmen auf beiden Handys
+- Zweites Handy per QR-Code verbinden, ohne etwas abzutippen
+- Automatische Sicherung: jeden Tag eine Datei in einen Ordner deiner Wahl
+- Abpumpen eintragen, mit Menge, Seite und Auswertung pro Tag
+- Gewicht, Größe und Kopfumfang eintragen, mit Verlauf
+- Widget mit Tasten: Schlaf, Klein und Groß direkt vom Startbildschirm eintragen
+- Bei jedem Eintrag steht, wenn er vom anderen Handy kommt
+- Hinweis, wenn Android die App im Hintergrund ausbremst
+
 ## 0.3.0
 
 - Zwei Handys: Ändert ihr denselben Eintrag, führt die App beide Stände zusammen und fragt nur nach, wenn sie sich widersprechen

@@ -38,11 +38,14 @@ Vor der Installation prüft sie Herkunft, SHA-256, Paketname, Version und Signat
 - **Kein Dauerdienst.** Timer sind Startzeitpunkte in der Datenbank, die Benachrichtigung zählt selbst. Das spart Akku und übersteht Neustarts.
 - **Alles ist ein Datensatz mit `updatedAt`.** Löschen setzt nur eine Markierung. Dadurch weiß das zweite Handy auch von Gelöschtem.
 - **Verschiedene Stände gehen nicht verloren.** Jedes Handy merkt sich zu ungesendeten Änderungen den letzten gemeinsamen Stand (`base`). Kennt ein Handy den Stand auf dem Server nicht, überschreibt der Server nichts, sondern schickt ihn zurück. Die App führt dann Feld für Feld zusammen (`js/merge.js`): Hat nur eine Seite etwas geändert, gilt das. Haben beide dasselbe verschieden geändert, gilt vorerst der neuere Stand und die App fragt nach. Zeiten, die höchstens 5 Minuten auseinanderliegen, gelten als gleich (Annahme).
-- **Gefragt wird nur, wenn es nötig ist, und immer nur eine Sache.** Doppelte Einträge erkennt die App nur, wenn sie von verschiedenen Handys kommen und zeitlich dicht beieinanderliegen (Annahme: Windel 10, Flasche 15, Brei 20 Minuten, Schlaf und Stillen ab halber Überschneidung). Ein doppelt angelegtes Kind erkennt sie an Name und Geburtsdatum.
+- **Gefragt wird nur, wenn es nötig ist, und immer nur eine Sache.** Doppelte Einträge erkennt die App nur, wenn sie von verschiedenen Handys kommen und zeitlich dicht beieinanderliegen (Annahme: Windel 10, Flasche und Abpumpen 15, Brei 20, Messung 60 Minuten, Schlaf und Stillen ab halber Überschneidung). Ein doppelt angelegtes Kind erkennt sie an Name und Geburtsdatum.
 - **Alt und neu vertragen sich.** Ältere Apps und Server ohne `bases` arbeiten weiter nach „der Neuere gewinnt“. Unbekannte Felder neuerer Versionen bleiben erhalten.
+- **Hintergrund ohne zweite Rechenlogik.** Etwa alle 15 Minuten fragt eine kleine Anfrage den Server nach Neuem. Nur dann läuft `js/background.js` kurz in einer unsichtbaren WebView, mit denselben Modulen wie die App (`store`, `merge`, `rhythm`, `live`). Es schreibt immer nur einer: Lebt die Oberfläche noch, übernimmt sie; öffnet sie sich, endet der Hintergrundlauf.
+- **Widget-Tasten** schreiben den Eintrag sofort (`Edits.create`) und lassen dann im Hintergrund neu rechnen.
+- **Einladung per QR-Code:** Der Code führt auf `/verbinden` am eigenen Server, die Seite öffnet die App. Der Schlüssel steht hinter dem `#` und wird nicht übertragen. Verbunden wird erst nach Zustimmung in der App.
 - **Starten beide Handys gleichzeitig einen Timer**, bleibt der frühere.
 - **Rotlicht** ist eine eigene Darstellung in nur einer Farbe. Unterschieden wird dort über Form und Helligkeit.
 
 ## Bewusst nicht enthalten
 
-Einschlafgeräusche, Abpumpen, Gewicht/Größe, Medikamente, Kurse, Hintergrund-Abgleich bei geschlossener App.
+Einschlafgeräusche, Medikamente, Kurse. Beim Gewicht zeigt die App nur den Verlauf, keine Perzentilen und keine Bewertung: Das gehört in die Hebammen- oder Kinderarztpraxis.

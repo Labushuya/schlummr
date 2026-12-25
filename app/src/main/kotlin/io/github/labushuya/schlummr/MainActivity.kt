@@ -14,16 +14,11 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayInputStream
-import java.io.IOException
 import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
@@ -34,11 +29,14 @@ class MainActivity : Activity() {
     private lateinit var bridge: Bridge
     private var uiReady = false
     private var pendingShortcut: String? = null
+    private var pendingInvite: Pair<String, String>? = null
     private var insets = "0,0,0,0"
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Ab jetzt schreibt nur noch die Oberfläche.
+        Headless.stop()
         current = WeakReference(this)
 
         root = FrameLayout(this)
@@ -47,15 +45,9 @@ class MainActivity : Activity() {
         web.setBackgroundColor(getColor(R.color.background))
         root.setBackgroundColor(getColor(R.color.background))
         web.overScrollMode = View.OVER_SCROLL_NEVER
-        web.settings.apply {
-            javaScriptEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            setGeolocationEnabled(false)
-            setSupportZoom(false)
-        }
+        AssetClient.harden(web)
         web.webChromeClient = WebChromeClient()
-        web.webViewClient = AssetClient()
+        web.webViewClient = UiClient()
         web.addJavascriptInterface(bridge, "SchlummrNative")
         root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
@@ -65,7 +57,8 @@ class MainActivity : Activity() {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }
         if (savedInstanceState == null) takeShortcut(intent)
-        web.loadUrl("https://$HOST/index.html")
+        web.loadUrl("https://${AssetClient.HOST}/index.html")
+        Background.plan(this)
     }
 
     /** Ab Android 11 zeichnet die App bis an den Rand; die Oberfläche bekommt die Abstände als CSS-Werte. */
@@ -97,12 +90,28 @@ class MainActivity : Activity() {
     }
 
     private fun takeShortcut(intent: Intent?) {
-        if (intent?.action != ACTION_SHORTCUT) return
-        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent.action == Intent.ACTION_VIEW) {
+            pendingInvite = invite(intent.data)
+            return
+        }
+        if (intent.action != ACTION_SHORTCUT) return
         pendingShortcut = intent.getStringExtra("what")?.takeIf { it in SHORTCUTS }
     }
 
+    /** Einladung vom anderen Handy. Verbunden wird erst, wenn jemand in der App zustimmt. */
+    private fun invite(uri: Uri?): Pair<String, String>? {
+        if (uri?.scheme != "schlummr" || uri.host != "verbinden") return null
+        val url = uri.getQueryParameter("u").orEmpty()
+        val token = uri.getQueryParameter("t").orEmpty()
+        return if (Regex("https?://[^\\s/]+.*").matches(url) && url.length < 300 && token.length in 16..200) url to token else null
+    }
+
     private fun deliverShortcut() {
+        if (uiReady) pendingInvite?.let { (url, token) ->
+            pendingInvite = null
+            js("window.__schlummr.onInvite(${JSONObject.quote(url)},${JSONObject.quote(token)})")
+        }
         val what = pendingShortcut ?: return
         if (!uiReady) return
         pendingShortcut = null
@@ -190,25 +199,7 @@ class MainActivity : Activity() {
 
     fun js(code: String) = runOnUiThread { if (!isDestroyed) web.evaluateJavascript(code, null) }
 
-    /** Liefert ausschließlich Dateien aus assets/web; alles andere ist gesperrt. */
-    private inner class AssetClient : WebViewClient() {
-        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
-            val url = request.url
-            val path = url.path.orEmpty().trimStart('/').ifEmpty { "index.html" }
-            if (url.host == HOST && !path.contains("..")) {
-                try {
-                    val mime = MIME[path.substringAfterLast('.')] ?: "application/octet-stream"
-                    val text = mime.startsWith("text/")
-                    return WebResourceResponse(mime, if (text) "utf-8" else null, assets.open("web/$path"))
-                } catch (_: IOException) {
-                    // gibt es nicht
-                }
-            }
-            return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-        }
-
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.host != HOST
-
+    private inner class UiClient : AssetClient(applicationContext) {
         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
             uiReady = false
         }
@@ -222,17 +213,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        const val HOST = "appassets.androidplatform.net"
         const val ACTION_SHORTCUT = "io.github.labushuya.schlummr.SHORTCUT"
         private val SHORTCUTS = setOf("sleep", "feed", "diaper")
-        private val MIME = mapOf(
-            "html" to "text/html",
-            "js" to "text/javascript",
-            "css" to "text/css",
-            "txt" to "text/plain",
-            "woff2" to "font/woff2",
-            "svg" to "image/svg+xml",
-        )
         private var current: WeakReference<MainActivity>? = null
 
         /** Änderungen aus Benachrichtigungen an die offene Oberfläche geben. */
@@ -244,6 +226,14 @@ class MainActivity : Activity() {
         fun runJs(code: String) {
             val a = current?.get() ?: return
             if (a.uiReady) a.js(code)
+        }
+
+        /** Lebt die Oberfläche noch, gleicht sie selbst ab und rechnet neu. */
+        fun wake(): Boolean {
+            val a = current?.get() ?: return false
+            if (!a.uiReady || a.isDestroyed) return false
+            a.js("window.__schlummr.onResume()")
+            return true
         }
 
         fun https(url: String): Uri? = Uri.parse(url).takeIf { it.scheme == "https" }

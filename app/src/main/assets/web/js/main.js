@@ -14,7 +14,7 @@ import { EditSheet, PickSheet } from './ui/edit.js';
 import { History } from './ui/history.js';
 import { RhythmView } from './ui/rhythm-view.js';
 import { Stats } from './ui/stats.js';
-import { ChildFields, ChildSheet, ChildrenSheet, LookSheet, RemindSheet, Settings, SyncSheet, childError } from './ui/settings.js';
+import { BackupSheet, ChildFields, ChildSheet, ChildrenSheet, LookSheet, RemindSheet, Settings, SyncSheet, childError } from './ui/settings.js';
 import { AppSheet, NewsSheet, changesSince } from './ui/update.js';
 
 // Für Tests und Bildschirmfotos lässt sich die Uhr verstellen.
@@ -102,6 +102,7 @@ function App() {
       if (nav.current.tab !== 'today') { setTab('today'); return true; }
       return false;
     };
+    native.hooks.onInvite = (url, token) => setSheet({ kind: 'sync', first: !store.child, invite: { url, token } });
     native.hooks.onShortcut = (what) => {
       const c = store.child;
       if (!c) return;
@@ -136,8 +137,8 @@ function App() {
   useLayoutEffect(() => { document.querySelector('.scroll')?.scrollTo(0, 0); }, [tab]);
 
   const ctx = { store, now, status, openSheet: setSheet, closeSheet: () => setSheet(null), go: setTab, toast: (/** @type {any} */ t) => setToast({ ...t, key: Math.random() }), updater };
-  const S = sheet && { breast: BreastSheet, bottle: BottleSheet, solid: SolidSheet, edit: EditSheet, new: EditSheet, pick: PickSheet, children: ChildrenSheet, child: ChildSheet, sync: SyncSheet, remind: RemindSheet, look: LookSheet, app: AppSheet, news: NewsSheet }[/** @type {'edit'} */ (sheet.kind)];
-  const open = S ? html`<${S} key=${`${sheet.kind}${sheet.id ?? ''}${sheet.type ?? ''}`} ...${sheet} />` : null;
+  const S = sheet && { breast: BreastSheet, bottle: BottleSheet, solid: SolidSheet, edit: EditSheet, new: EditSheet, pick: PickSheet, children: ChildrenSheet, child: ChildSheet, sync: SyncSheet, backup: BackupSheet, remind: RemindSheet, look: LookSheet, app: AppSheet, news: NewsSheet }[/** @type {'edit'} */ (sheet.kind)];
+  const open = S ? html`<${S} key=${`${sheet.kind}${sheet.id ?? ''}${sheet.type ?? ''}${sheet.invite?.token ?? ''}`} ...${sheet} />` : null;
   if (!child) return html`<${Ctx.Provider} value=${ctx}><div class="scroll"><${Welcome} /></div>${open}<//>`;
 
   const views = { today: Today, history: History, rhythm: RhythmView, stats: Stats, settings: Settings };

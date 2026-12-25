@@ -180,6 +180,33 @@ await step('Nachtragen mit Zeiträdern, Überschneidung und automatischem Vortag
   assert.match(await p.locator('.last').innerText(), /23:20/);
 });
 
+await step('Abpumpen, Gewicht und Größe eintragen und auswerten', async () => {
+  const p = await phone();
+  const add = async (n) => { await p.getByText('Nachtragen').click(); await p.locator('.grid3').getByText(n).click(); };
+  await add('Abpumpen');
+  await p.getByRole('button', { name: '10 ml mehr' }).click();
+  await p.getByRole('radio', { name: 'Links' }).click();
+  await p.getByRole('button', { name: 'Speichern' }).click();
+  assert.match(await p.locator('.last').innerText(), /Abgepumpt, 90 ml\s+15:20, Links/);
+  await add('Gewicht, Größe');
+  assert.ok(await p.getByRole('button', { name: 'Speichern' }).isDisabled());
+  await p.getByLabel('Gewicht in Gramm').fill('54');
+  assert.match(await p.locator('.sheet .note').innerText(), /Stimmt der Wert/);
+  await p.getByLabel('Gewicht in Gramm').fill('5420');
+  await p.getByLabel('Größe in cm').fill('58,5');
+  await p.getByRole('button', { name: 'Speichern' }).click();
+  assert.match(await p.locator('.last').innerText(), /5,42 kg, 58,5 cm/);
+  await p.evaluate(() => { const s = globalThis.__schlummrStore; s.add(s.child.id, 'growth', s.now() - 7 * 864e5, s.now() - 7 * 864e5, { g: 5240 }); });
+  await p.locator('.tabs').getByText('Auswertung').click();
+  const text = await p.locator('.page').innerText();
+  assert.match(text, /Abgepumpt pro Tag/);
+  assert.match(text, /\+180 g in 7 Tagen/);
+  await p.locator('.tabs').getByText('Heute').click();
+  // Älterer Eintrag zuletzt geändert: mit Tag
+  await p.evaluate(() => { const s = globalThis.__schlummrStore; const e = s.events.find((x) => x.type === 'growth'); s.update(e.id, { note: 'U3' }); });
+  assert.match(await p.locator('.last').innerText(), /Freitag, 18\. Dezember, 15:20/);
+});
+
 await step('Einträge im Kreis antippen', async () => {
   const p = await phone();
   await p.locator('.slept').last().click();
@@ -292,6 +319,27 @@ await step('Zweites Handy beim ersten Start verbinden, Rückfragen klären', asy
   await b.getByLabel('Einstellungen').click();
   await b.getByRole('button', { name: /^Zwei Handys Abgeglichen um/ }).click();
   assert.match(await b.locator('.devices').innerText(), /Papas Handy/);
+  // Wer hat eingetragen, und Einladung per QR-Code
+  await b.getByRole('button', { name: 'QR-Code für ein weiteres Handy' }).click();
+  assert.equal(await b.locator('.qr path').count(), 1);
+  await b.locator('.sheet').getByLabel('Schließen').click();
+  await b.locator('.tabs').getByText('Heute').click();
+  assert.match(await b.locator('.day').innerText(), /Papas Handy/);
+  const page = await b.context().newPage();
+  await page.goto(`${url}/verbinden#${TOKEN}`);
+  const link = await page.getByRole('link', { name: 'In schlummr öffnen' }).getAttribute('href');
+  assert.equal(link, `intent://verbinden?u=${encodeURIComponent(url)}&t=${TOKEN}#Intent;scheme=schlummr;package=io.github.labushuya.schlummr;end`);
+  await page.goto('about:blank');
+  await page.goto(`${url}/verbinden#kurz`);
+  assert.equal(await page.getByRole('link', { name: 'In schlummr öffnen' }).count(), 0);
+  // Einladung auf einem frischen Handy: erst nach Zustimmung verbinden
+  const d = await phone({ data: false });
+  await d.evaluate(([u, t]) => globalThis.__schlummr.onInvite(u, t), [url, TOKEN]);
+  await d.getByLabel('Dieses Handy heißt').fill('Omas Handy');
+  assert.equal(await d.evaluate(() => globalThis.__schlummrStore.settings.syncUrl), '');
+  await d.getByRole('button', { name: 'Verbinden und abgleichen' }).click();
+  await rest(d);
+  await d.locator('.quick').waitFor();
 });
 
 await step('Nach einem Update steht einmal da, was neu ist', async () => {
@@ -303,7 +351,7 @@ await step('Nach einem Update steht einmal da, was neu ist', async () => {
     const real = JSON.parse(localStorage.getItem('schlummr.v1') ?? '{"records":{},"kv":{}}');
     globalThis.SchlummrNative = new Proxy({
       load: () => JSON.stringify({ records: Object.values(real.records), kv: { theme: 'dark', seenVersion: '0.2.1' } }),
-      version: () => '0.3.0', updatesSupported: () => false, systemDark: () => true, notificationsAllowed: () => true, exactAlarmsAllowed: () => true, setKv: (k, v) => { (globalThis.__kv ??= {})[k] = v; },
+      version: () => '0.3.0', updatesSupported: () => false, batteryFree: () => true, canPinWidget: () => false, backupState: () => '{"on":false}', systemDark: () => true, notificationsAllowed: () => true, exactAlarmsAllowed: () => true, setKv: (k, v) => { (globalThis.__kv ??= {})[k] = v; },
     }, { get: (t, k) => t[k] ?? (() => {}) });
   });
   await q.goto(`http://127.0.0.1:${PORT}/index.html`);
@@ -337,7 +385,10 @@ await step('Betrieb mit Android-Brücke (nachgebildet)', async () => {
       checkUpdate: (id) => { s.calls.push('check'); later(() => globalThis.__schlummr.resolve(id, s.update)); },
       installUpdate: (id) => { s.calls.push('install'); later(() => { globalThis.__schlummr.onUpdateProgress(40); }); s.installId = id; }, openUrl: (u) => s.calls.push(str(u)),
       notificationsAllowed: () => false, requestNotifications: () => s.calls.push('ask'),
-      exactAlarmsAllowed: () => false, openExactAlarmSettings: () => {},
+      exactAlarmsAllowed: () => false, openExactAlarmSettings: () => {}, batteryFree: () => false, openBatterySettings: () => s.calls.push('battery'),
+      canPinWidget: () => true, pinWidget: () => s.calls.push('pin'), plan: () => s.calls.push('plan'),
+      backupState: () => JSON.stringify(s.backup ?? { on: false, name: '', at: 0, error: false }), backupOff: () => { s.backup = null; },
+      chooseBackupFolder: (id) => { s.backup = { on: true, name: 'schlummr', at: Date.now(), error: false }; later(() => globalThis.__schlummr.resolve(id, true)); }, backupNow: (id) => later(() => globalThis.__schlummr.resolve(id, true)),
       exportFile: (id, name, mime, text) => { s.file = { name, mime, text }; later(() => globalThis.__schlummr.resolve(id, true)); },
       importFile: (id) => later(() => globalThis.__schlummr.resolve(id, s.file.text)),
       post: (id, url, token, body) => { s.sent = JSON.parse(str(body)); s.url = url; later(() => globalThis.__schlummr.resolve(id, { status: 200, body: JSON.stringify({ cursor: 5, changes: [] }) })); },
@@ -379,6 +430,14 @@ await step('Betrieb mit Android-Brücke (nachgebildet)', async () => {
   await p.getByRole('switch', { name: 'Vor dem Schlaffenster' }).click();
   await p.locator('.sheet').getByLabel('Schließen').click();
   assert.equal(await p.getByRole('button', { name: /^Erinnerungen Aus/ }).count(), 1);
+  await p.getByRole('button', { name: /^Automatisch sichern Aus/ }).click();
+  await p.getByRole('button', { name: 'Ordner auswählen' }).click();
+  await p.clock.runFor(100);
+  assert.match(await p.locator('.sheet').innerText(), /Ordner „schlummr“, zuletzt heute um/);
+  await p.locator('.sheet').getByLabel('Schließen').click();
+  assert.equal(await p.getByRole('button', { name: /^Automatisch sichern Täglich, zuletzt heute/ }).count(), 1);
+  await p.getByRole('button', { name: /^Widget/ }).click();
+  assert.ok(await fake(() => globalThis.__fake.calls.includes('pin')));
   // Update: von selbst gefunden, erst Freigabe, dann Fortschritt, Fehler und neuer Versuch
   assert.equal(await fake(() => globalThis.__fake.calls.filter((c) => c === 'check').length), 1);
   await p.getByRole('button', { name: /^Version 0.2.0 0.3.0 liegt bereit/ }).click();
@@ -393,6 +452,33 @@ await step('Betrieb mit Android-Brücke (nachgebildet)', async () => {
   assert.match(await p.locator('.update').innerText(), /Lädt, 40 %/);
   await p.evaluate(() => globalThis.__schlummr.reject(globalThis.__fake.installId, 'checksum'));
   assert.match(await p.locator('.update').innerText(), /beschädigt und wurde verworfen/);
+});
+
+await step('Hintergrundseite: abgleichen, Timer und Erinnerungen neu setzen', async () => {
+  const url = `http://127.0.0.1:${PORT}`;
+  const now = Date.now();
+  const kid = { id: 'bg-kind', kind: 'child', name: 'Nora', birth: '2026-10-08', updatedAt: now - 9e6 };
+  const post = (changes, dev) => fetch(`${url}/sync`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ v: 2, cursor: 0, changes, bases: {}, device: { id: dev, name: dev, app: '0.4.0' } }) });
+  await post([kid, { id: 'bg-schlaf', kind: 'event', child: kid.id, type: 'sleep', start: now - 6e5, end: null, data: {}, note: '', by: 'mama', updatedAt: now - 6e5 }], 'mama');
+  const ctx = await browser.newContext({ locale: 'de-DE', timezoneId: 'Europe/Berlin' });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => problems.push(e.message));
+  await p.addInitScript(([base, token, child]) => {
+    const s = (globalThis.__bg = { recs: { [child.id]: child }, kv: { syncUrl: base, syncToken: token, deviceId: 'papa', currentChild: child.id }, live: [], done: 0 });
+    globalThis.SchlummrNative = {
+      load: () => JSON.stringify({ records: Object.values(s.recs), kv: s.kv }), version: () => '0.4.0', plan: () => {},
+      put: (j) => { for (const r of JSON.parse(j)) s.recs[r.id] = r; }, setKv: (k, v) => { s.kv[k] = JSON.parse(v); }, setLive: (j) => s.live.push(JSON.parse(j)), done: () => { s.done++; },
+      post: (id, u, t, body) => fetch(u, { method: 'POST', headers: { authorization: `Bearer ${t}` }, body }).then(async (r) => globalThis.__schlummr.resolve(id, { status: r.status, body: await r.text() })),
+    };
+  }, [url, TOKEN, kid]);
+  await p.goto(`${url}/background.html`);
+  await p.waitForFunction(() => globalThis.__bg.done === 1);
+  const bg = await p.evaluate(() => globalThis.__bg);
+  assert.equal(bg.live[0].timers.length, 0);
+  assert.equal(bg.live.at(-1).timers[0].title, 'Nora schläft');
+  assert.ok(bg.live.at(-1).afterWake.delay > 0);
+  assert.equal(bg.live.at(-1).widget.child, kid.id);
+  assert.ok(bg.kv.syncCursor > 0);
 });
 
 await step('Nichts läuft seitlich über (320 bis 1000 px)', async () => {

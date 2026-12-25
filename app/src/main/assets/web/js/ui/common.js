@@ -1,6 +1,6 @@
 import { html, createContext, useContext, useEffect, useRef, useState } from '../../vendor/preact-htm.js';
-import { clock, duration, MIN } from '../time.js';
-import { AMOUNT, BOTTLE, STOOL, TEXTURE } from '../labels.js';
+import { clock, dayName, duration, startOfDay, MIN } from '../time.js';
+import { AMOUNT, BOTTLE, PUMP, STOOL, TEXTURE, cm, kg } from '../labels.js';
 import { sideTotals } from '../rhythm.js';
 import { Badge, Icon } from './icons.js';
 
@@ -75,18 +75,36 @@ export function describe(e, now) {
       return { ...base, title: e.data.food ? `Brei, ${e.data.food}` : 'Brei', detail: AMOUNT[e.data.amount] ?? '' };
     case 'diaper':
       return { ...base, title: { both: 'Windel klein und groß', dirty: 'Windel groß', wet: 'Windel klein', dry: 'Windel trocken' }[/** @type {'wet'} */ (tone)], detail: [e.data.color && STOOL[e.data.color]?.name, e.data.texture && TEXTURE[e.data.texture]].filter(Boolean).join(', ') };
+    case 'pump':
+      return { ...base, title: `Abgepumpt, ${e.data.ml} ml`, detail: PUMP[e.data.side] ?? '' };
+    case 'growth':
+      return { ...base, title: [e.data.g && kg(e.data.g), e.data.mm && cm(e.data.mm)].filter(Boolean).join(', ') || 'Gemessen', detail: e.data.head ? `Kopfumfang ${cm(e.data.head)}` : '' };
     default:
       return { ...base, title: 'Aufgewacht' };
   }
 }
 
+/** Uhrzeit, bei älteren Einträgen mit Tag davor. @param {import('../rhythm.js').Event} e @param {number} now */
+export function whenLong(e, now) {
+  const { when } = describe(e, now);
+  const at = e.end ?? (e.type === 'sleep' || e.type === 'breast' ? now : e.start);
+  return at < startOfDay(now) ? `${dayName(at, now)}, ${when}` : when;
+}
+
+/** @param {import('../store.js').Store} store @param {string} [id] */
+export const phoneName = (store, id) => (id === store.settings.deviceId ? 'Dieses Handy' : store.settings.devices.find((d) => d.id === id)?.name || 'Anderes Handy');
+/** Name des anderen Handys, wenn der Eintrag von dort kommt. @param {import('../store.js').Store} store @param {any} e */
+export const fromOther = (store, e) => (e.by && e.by !== store.settings.deviceId ? store.settings.devices.find((d) => d.id === e.by)?.name ?? '' : '');
+
 /** @param {{e:import('../rhythm.js').Event, ago?:boolean}} p */
 export function EventRow({ e, ago = false }) {
-  const { now, openSheet } = useApp();
+  const { store, now, openSheet } = useApp();
   const d = describe(e, now);
+  const who = fromOther(store, e);
+  const small = [d.detail, e.note].filter(Boolean).join('. ');
   return html`<li><button class="event" onClick=${() => openSheet({ kind: 'edit', id: e.id })}>
     <${Badge} tone=${d.tone} name=${d.glyph} />
-    <span class="event-text"><span>${d.title}</span>${d.detail || e.note ? html`<small>${[d.detail, e.note].filter(Boolean).join('. ')}</small>` : null}</span>
+    <span class="event-text"><span>${d.title}</span>${small ? html`<small>${small}</small>` : null}${who ? html`<small class="who-by"><${Icon} name="phone" size=${14} />${who}</small>` : null}</span>
     <span class="event-when">${d.when}${ago && now - e.start < 86_400_000 ? html`<small>${now - (e.end ?? e.start) < MIN ? 'gerade' : `vor ${duration(now - (e.end ?? e.start))}`}</small>` : null}</span>
   </button></li>`;
 }

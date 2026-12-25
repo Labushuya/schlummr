@@ -4,6 +4,7 @@
 import * as native from './native.js';
 import { DAY, MIN, HOUR } from './time.js';
 import { looksDouble, looksTwin, merge3, sameContent } from './merge.js';
+import { PUMP } from './labels.js';
 import { sideTotals } from './rhythm.js';
 
 /** @typedef {import('./rhythm.js').Event} Event */
@@ -28,6 +29,7 @@ export const DEFAULTS = {
   syncToken: '',
   syncCursor: 0,
   syncedAt: 0,
+  syncBackground: true,
   /** Kennung des Servers. Wechselt sie, wurde er neu aufgesetzt. */
   syncServer: '',
   deviceId: '',
@@ -40,7 +42,7 @@ export const DEFAULTS = {
 /** @typedef {typeof DEFAULTS} Settings */
 
 /** Nur diese Schlüssel hängen am Gerät und wandern nicht in die Sicherung. */
-const DEVICE_ONLY = ['syncToken', 'syncUrl', 'syncCursor', 'syncedAt', 'syncServer', 'deviceId', 'deviceName', 'devices', 'clashes', 'updateCheckedAt', 'update', 'seenVersion'];
+const DEVICE_ONLY = ['syncToken', 'syncUrl', 'syncCursor', 'syncedAt', 'syncBackground', 'syncServer', 'deviceId', 'deviceName', 'devices', 'clashes', 'updateCheckedAt', 'update', 'seenVersion'];
 
 /** Sprache zwischen App und Server. Ältere Server kennen nur „der Neuere gewinnt“. */
 export const PROTOCOL = 2;
@@ -59,6 +61,7 @@ export class Store {
     /** @type {Set<string>} */ this.dirty = new Set();
     /** Letzter gemeinsamer Stand der noch nicht gesendeten Einträge. @type {Record<string, any>} */ this.base = {};
     /** Spricht der Server dieselbe Sprache? */ this.serverOld = false;
+    /** Kennt der Server die Einladungsseite für den QR-Code? */ this.serverJoin = false;
     /** Um so viel geht die Uhr dieses Handys vor. */ this.clockOff = 0;
     /** @type {Set<() => void>} */ this.listeners = new Set();
     this.version = 0;
@@ -373,6 +376,7 @@ export class Store {
       this.syncError = '';
       this.take(sent, res);
       this.serverOld = res.v !== PROTOCOL;
+      this.serverJoin = !!res.join;
       this.clockOff = res.now ? this.now() - res.now : 0;
       // Server neu aufgesetzt oder aus einer alten Sicherung: Er bekommt alles noch einmal
       const reset = res.cursor < cursor || (!!res.server && !!this.settings.syncServer && res.server !== this.settings.syncServer);
@@ -439,6 +443,7 @@ export class Store {
     this.set({ syncUrl: url.trim(), syncToken: token.trim(), syncCursor: 0, syncedAt: 0, syncServer: '', devices: [], clashes: [] });
     this.serverOld = false;
     this.clockOff = 0;
+    native.plan();
     this.syncState = url.trim() ? 'idle' : 'off';
     this.syncError = '';
     this.emit();
@@ -463,17 +468,18 @@ export class Store {
   csv(childId) {
     const q = (/** @type {any} */ v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
     const iso = (/** @type {number|null} */ t) => (t == null ? '' : new Date(t - new Date(t).getTimezoneOffset() * MIN).toISOString().slice(0, 16).replace('T', ' '));
-    const rows = [['Art', 'Beginn', 'Ende', 'Minuten', 'Links min', 'Rechts min', 'ml', 'Klein', 'Groß', 'Details', 'Notiz']];
-    const names = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', solid: 'Brei', diaper: 'Windel', wake: 'Aufgewacht' };
+    const rows = [['Art', 'Beginn', 'Ende', 'Minuten', 'Links min', 'Rechts min', 'ml', 'Klein', 'Groß', 'Gewicht g', 'Größe cm', 'Kopf cm', 'Details', 'Notiz']];
+    const names = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', solid: 'Brei', diaper: 'Windel', wake: 'Aufgewacht', pump: 'Abgepumpt', growth: 'Gemessen' };
+    const dec = (/** @type {number|undefined} */ mm) => (mm ? String(mm / 10).replace('.', ',') : '');
     for (const e of this.events) {
       if (e.child !== childId) continue;
       const s = e.type === 'breast' ? sideTotals(e, this.now()) : null;
-      const detail = e.type === 'bottle' ? e.data.what : e.type === 'solid' ? [e.data.food, e.data.amount].filter(Boolean).join(', ') : e.type === 'diaper' ? [e.data.color, e.data.texture].filter(Boolean).join(', ') : '';
+      const detail = e.type === 'bottle' ? e.data.what : e.type === 'solid' ? [e.data.food, e.data.amount].filter(Boolean).join(', ') : e.type === 'diaper' ? [e.data.color, e.data.texture].filter(Boolean).join(', ') : e.type === 'pump' ? PUMP[e.data.side] ?? '' : '';
       rows.push([
         names[e.type], iso(e.start), e.type === 'sleep' || e.type === 'breast' ? iso(e.end) : '',
         e.end != null && (e.type === 'sleep' || e.type === 'breast') ? String(Math.round((e.end - e.start) / MIN)) : '',
         s ? String(Math.round(s.L / MIN)) : '', s ? String(Math.round(s.R / MIN)) : '', e.data.ml ?? '',
-        e.type === 'diaper' ? (e.data.wet ? 'ja' : 'nein') : '', e.type === 'diaper' ? (e.data.dirty ? 'ja' : 'nein') : '', detail, e.note ?? '',
+        e.type === 'diaper' ? (e.data.wet ? 'ja' : 'nein') : '', e.type === 'diaper' ? (e.data.dirty ? 'ja' : 'nein') : '', e.data.g ?? '', dec(e.data.mm), dec(e.data.head), detail, e.note ?? '',
       ]);
     }
     return '\ufeff' + rows.map((r) => r.map(q).join(';')).join('\r\n');
@@ -485,7 +491,7 @@ export function validRecord(r) {
   if (!r || typeof r.id !== 'string' || !Number.isFinite(r.updatedAt)) return false;
   if (r.kind === 'child') return typeof r.name === 'string' && /^\d{4}-\d\d-\d\d$/.test(r.birth ?? '');
   if (r.kind !== 'event') return false;
-  return ['sleep', 'breast', 'bottle', 'solid', 'diaper', 'wake'].includes(r.type) && Number.isFinite(r.start) && (r.end == null || r.end >= r.start) && typeof r.data === 'object' && r.data !== null && (r.type !== 'breast' || Array.isArray(r.data.segments));
+  return ['sleep', 'breast', 'bottle', 'solid', 'diaper', 'wake', 'pump', 'growth'].includes(r.type) && Number.isFinite(r.start) && (r.end == null || r.end >= r.start) && typeof r.data === 'object' && r.data !== null && (r.type !== 'breast' || Array.isArray(r.data.segments));
 }
 
 export { HOUR };

@@ -5,7 +5,10 @@ Nimmt Änderungen entgegen und gibt zurück, was das anfragende Handy noch nicht
 Kennt der Absender den hier gespeicherten Stand nicht, bekommt er ihn als Konflikt zurück und führt beide zusammen.
 Bis dahin wird nichts überschrieben. Ältere Apps ohne `bases` arbeiten weiter wie bisher: der neuere Stand gewinnt.
 
-Umgebung: SCHLUMMR_TOKEN (Pflicht, mind. 16 Zeichen), SCHLUMMR_DB, SCHLUMMR_PORT, SCHLUMMR_WEB (optional: Web-Ordner ausliefern)
+Unter /verbinden steht die Einladungsseite für das zweite Handy. Einmal am Tag sichert der Server seine Datenbank selbst.
+
+Umgebung: SCHLUMMR_TOKEN (Pflicht, mind. 16 Zeichen), SCHLUMMR_DB, SCHLUMMR_PORT, SCHLUMMR_BACKUP (Ordner, sonst „backups“ neben der
+Datenbank), SCHLUMMR_WEB (optional: Web-Ordner ausliefern)
 """
 import hmac
 import json
@@ -21,6 +24,14 @@ from pathlib import Path
 
 MAX_BODY = 8 * 1024 * 1024
 PROTOCOL = 2
+KEEP_BACKUPS = 14
+
+# Der Schlüssel steht hinter dem # und wird daher nie an den Server übertragen oder protokolliert.
+INVITE = r"""<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>schlummr verbinden</title>
+<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;justify-content:center;gap:18px;padding:28px;box-sizing:border-box;background:#1c1722;color:#f4f0f8;font:18px/1.45 system-ui,sans-serif}
+h1{font-size:28px;line-height:1.15;margin:0}p{margin:0;color:#bbafc7;max-width:34em}a{display:block;max-width:24em;padding:17px 20px;border-radius:18px;background:#a996e4;color:#1a1420;font-weight:700;text-align:center;text-decoration:none}a.b{background:#3d3448;color:#f4f0f8}</style></head>
+<body><h1>Mit schlummr verbinden</h1><p id="t">Dieses Handy bekommt danach Kind und Einträge vom anderen Handy.</p><a id="o" href="#">In schlummr öffnen</a><p>Noch nicht installiert? Erst die App laden, dann den Code noch einmal scannen.</p><a class="b" href="https://github.com/Labushuya/schlummr/releases/latest">App laden</a>
+<script>const k=decodeURIComponent(location.hash.slice(1)),o=document.getElementById('o');if(k.length<16){document.getElementById('t').textContent='Dieser Link ist unvollständig. Bitte den Code in der App noch einmal scannen.';o.remove()}else{const u=location.origin+location.pathname.replace(/\/verbinden\/?$/,'');o.href='intent://verbinden?u='+encodeURIComponent(u)+'&t='+encodeURIComponent(k)+'#Intent;scheme=schlummr;package=io.github.labushuya.schlummr;end'}</script></body></html>"""
 
 
 class Db:
@@ -37,6 +48,25 @@ class Db:
         self.con.execute("INSERT OR IGNORE INTO meta VALUES('server', ?)", (uuid.uuid4().hex,))
         self.server = self.con.execute("SELECT v FROM meta WHERE k='server'").fetchone()[0]
         self.con.commit()
+
+    def backup(self, folder):
+        """Sichert die Datenbank einmal am Tag im laufenden Betrieb und behält die letzten Tage."""
+        target = folder / time.strftime("schlummr-%Y-%m-%d.db")
+        if target.exists():
+            return False
+        folder.mkdir(parents=True, exist_ok=True)
+        part = target.with_suffix(".part")
+        part.unlink(missing_ok=True)
+        copy = sqlite3.connect(part)
+        try:
+            with self.lock:
+                self.con.backup(copy)
+        finally:
+            copy.close()
+        part.rename(target)
+        for old in sorted(folder.glob("schlummr-????-??-??.db"))[:-KEEP_BACKUPS]:
+            old.unlink()
+        return True
 
     def sync(self, cursor, changes, bases=None, device=None):
         now = int(time.time() * 1000)
@@ -75,7 +105,7 @@ class Db:
                 if sent.get(rid) != updated and rid not in conflicts:
                     answer[rid] = json.loads(js)
             devices = [dict(zip(("id", "name", "app", "seen"), d)) for d in self.con.execute("SELECT id, name, app, seen FROM device ORDER BY seen DESC LIMIT 12")]
-        return {"v": PROTOCOL, "server": self.server, "now": now, "cursor": seq, "changes": list(answer.values()), "conflicts": list(conflicts.values()), "devices": devices}
+        return {"v": PROTOCOL, "join": True, "server": self.server, "now": now, "cursor": seq, "changes": list(answer.values()), "conflicts": list(conflicts.values()), "devices": devices}
 
 
 def valid(body):
@@ -103,12 +133,14 @@ def make_handler(db, token, web):
         def log_message(self, fmt, *args):
             sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
 
-        def reply(self, status, body=b"", ctype="application/json; charset=utf-8"):
+        def reply(self, status, body=b"", ctype="application/json; charset=utf-8", extra=None):
             self.send_response(status)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            for name, value in (extra or {}).items():
+                self.send_header(name, value)
             if status >= 400:
                 self.send_header("Connection", "close")
                 self.close_connection = True
@@ -139,6 +171,8 @@ def make_handler(db, token, web):
             path = self.path.split("?")[0]
             if path == "/health":
                 return self.reply(200, b'{"ok":true}')
+            if path.rstrip("/") == "/verbinden":
+                return self.reply(200, INVITE.encode(), "text/html; charset=utf-8", {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'", "Referrer-Policy": "no-referrer"})
             if not web:
                 return self.reply(404)
             target = (web / (path.lstrip("/") or "index.html")).resolve()
@@ -150,11 +184,25 @@ def make_handler(db, token, web):
     return Handler
 
 
+def nightly(db, folder):
+    while True:
+        try:
+            if db.backup(folder):
+                print(f"Datenbank gesichert nach {folder}", flush=True)
+        except (OSError, sqlite3.Error) as e:
+            print(f"Sicherung fehlgeschlagen: {e}", file=sys.stderr, flush=True)
+        time.sleep(3600)
+
+
 def main():
     token = os.environ.get("SCHLUMMR_TOKEN", "")
     if len(token) < 16:
         sys.exit("SCHLUMMR_TOKEN fehlt oder ist kürzer als 16 Zeichen. Vorschlag: openssl rand -hex 16")
-    db = Db(os.environ.get("SCHLUMMR_DB", "schlummr.db"))
+    path = os.environ.get("SCHLUMMR_DB", "schlummr.db")
+    db = Db(path)
+    if path != ":memory:":
+        folder = Path(os.environ.get("SCHLUMMR_BACKUP") or Path(path).resolve().parent / "backups")
+        threading.Thread(target=nightly, args=(db, folder), daemon=True).start()
     web = Path(os.environ["SCHLUMMR_WEB"]).resolve() if os.environ.get("SCHLUMMR_WEB") else None
     port = int(os.environ.get("SCHLUMMR_PORT", "8787"))
     print(f"schlummr-Abgleich auf Port {port}", flush=True)

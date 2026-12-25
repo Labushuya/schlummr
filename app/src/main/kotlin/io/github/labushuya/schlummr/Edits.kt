@@ -16,6 +16,11 @@ object Edits {
     fun stopSleep(rec: JSONObject, now: Long): JSONObject =
         touched(rec, now).put("end", maxOf(now, rec.getLong("start")))
 
+    /** Neuer Eintrag aus dem Widget. Gegenstück: add() in js/store.js */
+    fun create(id: String, child: String, type: String, now: Long, data: JSONObject, by: String): JSONObject = JSONObject()
+        .put("id", id).put("kind", "event").put("child", child).put("type", type).put("start", now)
+        .put("end", if (type == "sleep") JSONObject.NULL else now).put("data", data).put("note", "").put("by", by).put("updatedAt", now)
+
     /** Läuft eine Seite, wechselt sie; in der Pause geht es auf der letzten Seite weiter. */
     fun switchSide(rec: JSONObject, now: Long): JSONObject {
         val out = touched(rec, now)

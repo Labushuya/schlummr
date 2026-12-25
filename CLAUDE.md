@@ -16,6 +16,7 @@ Vor größeren Änderungen `docs/KONZEPT.md` lesen, bei Zahlen `docs/QUELLEN.md`
 
 - Android: Kotlin, nur Framework-APIs, `minSdk 26`, `targetSdk 36`. Keine Bibliotheken ohne guten Grund.
 - Oberfläche: ES-Module mit Preact/htm aus `vendor/`, kein Bundler. Typen per JSDoc. Die CSP erlaubt nur eigene Dateien.
+- Ohne sichtbare App rechnet `js/background.js` (Kotlin-Seite: `Background.kt`) mit denselben Modulen. Neue Logik gehört in die Module, nicht nach Kotlin.
 - `Bridge.kt` und `js/native.js` sind zwei Seiten derselben Schnittstelle, `web-tests/bridge.test.mjs` prüft das.
 - Verschiedene Stände: `js/merge.js` führt je Feld zusammen, `sync-server/server.py` erkennt Abweichungen über `bases`. Gleiches Protokoll (`PROTOCOL`) auf beiden Seiten, ältere Apps und Server müssen weiter funktionieren.
 - `Edits.kt` spiegelt die Timer-Logik aus `js/store.js` für Tasten in Benachrichtigungen. Immer beide ändern.

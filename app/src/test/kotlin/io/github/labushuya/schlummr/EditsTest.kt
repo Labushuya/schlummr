@@ -39,6 +39,16 @@ class EditsTest {
     }
 
     @Test
+    fun `Neuer Eintrag aus dem Widget hat dieselben Felder wie in der App`() {
+        val sleep = Edits.create("ab", "k", "sleep", 5 * min, JSONObject(), "handy")
+        assertTrue(Edits.isOpen(sleep))
+        assertEquals(setOf("id", "kind", "child", "type", "start", "end", "data", "note", "by", "updatedAt"), sleep.keySet())
+        val diaper = Edits.create("cd", "k", "diaper", 5 * min, JSONObject().put("wet", true).put("dirty", false), "handy")
+        assertEquals(5 * min, diaper.getLong("end"))
+        assertEquals("handy", diaper.getString("by"))
+    }
+
+    @Test
     fun `Seite wechseln und nach Pause weiter`() {
         val changed = Edits.switchSide(feed(Triple("L", 0, null)), 6 * min)
         assertEquals("R", Edits.openSide(changed))

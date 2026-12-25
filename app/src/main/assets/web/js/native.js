@@ -16,6 +16,7 @@ export const hooks = {
   /** @type {()=>boolean} */ onBack: () => false,
   /** @type {()=>void} */ onResume: () => {},
   /** @type {(what:string)=>void} */ onShortcut: () => {},
+  /** @type {(url:string, token:string)=>void} */ onInvite: () => {},
   /** @type {(dark:boolean)=>void} */ onSystemDark: () => {},
   /** @type {(percent:number)=>void} */ onUpdateProgress: () => {},
   /** @type {(reason:string)=>void} */ onUpdateFailed: () => {},
@@ -26,6 +27,7 @@ w.__schlummr = {
   onBack: () => hooks.onBack(),
   onResume: () => hooks.onResume(),
   onShortcut: (/** @type {string} */ what) => hooks.onShortcut(what),
+  onInvite: (/** @type {string} */ url, /** @type {string} */ token) => hooks.onInvite(url, token),
   onSystemDark: (/** @type {boolean} */ dark) => hooks.onSystemDark(dark),
   onUpdateProgress: (/** @type {number} */ percent) => hooks.onUpdateProgress(percent),
   onUpdateFailed: (/** @type {string} */ reason) => hooks.onUpdateFailed(reason),
@@ -170,6 +172,22 @@ export const notificationsAllowed = () => (N ? !!N.notificationsAllowed() : true
 export const requestNotifications = () => N?.requestNotifications();
 export const exactAlarmsAllowed = () => (N ? !!N.exactAlarmsAllowed() : true);
 export const openExactAlarmSettings = () => N?.openExactAlarmSettings();
+/** Darf Android die App im Hintergrund arbeiten lassen? */
+export const batteryFree = () => (N ? !!N.batteryFree() : true);
+export const openBatterySettings = () => N?.openBatterySettings();
+export const canPinWidget = () => (N ? !!N.canPinWidget() : false);
+export const pinWidget = () => N?.pinWidget();
+/** Hintergrundaufgaben nach geänderten Einstellungen neu planen. */
+export const plan = () => N?.plan();
+/** Nur in background.js: fertig, die unsichtbare Seite kann weg. */
+export const finished = () => N?.done();
+/** @returns {{on:boolean, name:string, at:number, error:boolean}} */
+export const backupState = () => (N ? JSON.parse(N.backupState()) : { on: false, name: '', at: 0, error: false });
+/** @returns {Promise<boolean>} */
+export const chooseBackupFolder = () => (N ? call((id) => N.chooseBackupFolder(id)) : Promise.resolve(false));
+/** @returns {Promise<boolean>} */
+export const backupNow = () => (N ? call((id) => N.backupNow(id)) : Promise.resolve(false));
+export const backupOff = () => N?.backupOff();
 export const appVersion = () => (N ? String(N.version()) : w.__schlummrVersion ?? '0.0.0');
 
 export const updatesSupported = () => (N ? !!N.updatesSupported() : false);

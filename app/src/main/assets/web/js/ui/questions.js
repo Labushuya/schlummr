@@ -1,10 +1,7 @@
 import { html } from '../../vendor/preact-htm.js';
-import { clockOfMinutes, dayName, fromIsoDate, startOfDay } from '../time.js';
-import { describe, useApp } from './common.js';
+import { clockOfMinutes, fromIsoDate } from '../time.js';
+import { describe, phoneName, useApp, whenLong } from './common.js';
 import { Badge, Icon } from './icons.js';
-
-/** @param {import('../store.js').Store} store @param {string} [id] */
-export const phoneName = (store, id) => (id === store.settings.deviceId ? 'Dieses Handy' : store.settings.devices.find((d) => d.id === id)?.name || 'Anderes Handy');
 
 /** Ein Stand zum Antippen. @param {{who:string, rec:any, onPick:()=>void}} p */
 function Option({ who, rec, onPick }) {
@@ -14,7 +11,7 @@ function Option({ who, rec, onPick }) {
     <small>geboren ${new Date(fromIsoDate(rec.birth)).toLocaleDateString('de-DE')}${rec.bedtime != null ? `, Bettzeit ${clockOfMinutes(rec.bedtime)}` : ''}</small></span></button>`;
   const d = describe(rec, now);
   return html`<button class="option" onClick=${onPick}><${Badge} tone=${d.tone} name=${d.glyph} size=${38} />
-    <span><small>${who}</small><b>${d.title}</b><small>${[rec.start < startOfDay(now) ? `${dayName(rec.start, now)}, ${d.when}` : d.when, d.detail, rec.note].filter(Boolean).join(', ')}</small></span></button>`;
+    <span><small>${who}</small><b>${d.title}</b><small>${[whenLong(rec, now), d.detail, rec.note].filter(Boolean).join(', ')}</small></span></button>`;
 }
 
 /** Rückfrage, wenn zwei Handys Verschiedenes sagen. Immer nur eine auf einmal. */

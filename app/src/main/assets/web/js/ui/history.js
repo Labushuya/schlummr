@@ -5,7 +5,7 @@ import { Choice, EventRow, useApp } from './common.js';
 import { Icon } from './icons.js';
 
 /** @type {Record<string, string[]>} */
-const FILTER = { all: ['sleep', 'breast', 'bottle', 'solid', 'diaper', 'wake'], sleep: ['sleep', 'wake'], feed: ['breast', 'bottle', 'solid'], diaper: ['diaper'] };
+const FILTER = { all: ['sleep', 'breast', 'bottle', 'solid', 'diaper', 'wake', 'pump', 'growth'], sleep: ['sleep', 'wake'], feed: ['breast', 'bottle', 'solid'], diaper: ['diaper'] };
 
 export function History() {
   const { store, status, now, openSheet } = useApp();

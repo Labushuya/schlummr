@@ -1,7 +1,7 @@
 // Was Android ohne geöffnete App wissen muss: laufende Timer, nächste Erinnerung, Text fürs Widget.
 
 import { MIN, HOUR, clock, duration } from './time.js';
-import { SIDE } from './labels.js';
+import { SIDE, brief } from './labels.js';
 import { sideTotals, positionFactor } from './rhythm.js';
 
 /** @typedef {import('./store.js').Store} Store */
@@ -65,11 +65,16 @@ export function buildLive(store, status, now) {
   }
 
   const lastFeed = store.lastOf(child.id, ['breast', 'bottle', 'solid']);
+  const last = store.lastTouched(child.id);
+  const lastAt = last ? (last.type === 'sleep' && last.end != null ? last.end : last.start) : 0;
   live.widget = {
     title: sleep ? `${child.name} schläft` : status.state === 'awake' || status.state === 'nightwake' ? `${child.name} ist wach` : child.name,
     base: sleep ? sleep.start : 'since' in status ? status.since : 0,
     text: status.state === 'awake' ? `Müde etwa ${clock(status.next.from)} bis ${clock(status.next.to)}` : lastFeed ? `Zuletzt getrunken ${clock(lastFeed.start)}` : '',
     asleep: !!sleep,
+    note: last && now - lastAt < 24 * HOUR ? `Zuletzt: ${brief(last)}, ${clock(lastAt)}` : '',
+    child: child.id,
+    name: child.name,
   };
   return live;
 }

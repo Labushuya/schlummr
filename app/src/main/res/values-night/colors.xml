@@ -7,5 +7,6 @@
     <color name="sleep">#A996E4</color>
     <color name="tile_sleep">#4E4377</color>
     <color name="tile_feed">#6B3A50</color>
-    <color name="tile_diaper">#5E5128</color>
+    <color name="tile_wet">#5E5128</color>
+    <color name="tile_dirty">#5B3C24</color>
 </resources>

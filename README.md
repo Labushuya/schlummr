@@ -57,7 +57,7 @@ Der Server ist eine einzelne Python-Datei und läuft zum Beispiel auf einem Rasp
 Der Container startet nach einem Neustart des Geräts von selbst wieder (`restart: unless-stopped`), sofern Docker beim Hochfahren startet: `systemctl is-enabled docker`.
 
 **Erstes Handy:** Einstellungen, Zwei Handys, Adresse (`http://<IP>:8787`) und Schlüssel aus `.env` eintragen.
-**Zweites Handy:** gleich auf der ersten Seite „Mit einem anderen Handy verbinden“ und dasselbe eintragen. Das Kind kommt dann von selbst.
+**Zweites Handy:** Auf dem ersten Handy unter Einstellungen, Zwei Handys den QR-Code zeigen und mit der Kamera des zweiten scannen. Oder dort auf der ersten Seite „Mit einem anderen Handy verbinden“ wählen und dasselbe eintragen. Das Kind kommt dann von selbst.
 
 **Mit Traefik:** `docker-compose.traefik.yml` ergänzt einen Router für einen eigenen Namen. In `.env` zusätzlich:
 
@@ -68,9 +68,11 @@ Bei HTTPS mit eigenem Zertifikat muss dessen Stammzertifikat auf beiden Handys i
 
 **Server aktualisieren:** `git pull && docker compose up -d --build`. Die Daten liegen im Volume und bleiben erhalten.
 
+**Sicherung:** Der Server sichert seine Datenbank einmal am Tag nach `/data/backups` und behält 14 Tage. Herausholen: `docker compose cp schlummr-sync:/data/backups ./backups`. Außerdem hat jedes Handy den vollen Stand.
+
 - Beide Handys funktionieren auch ohne Verbindung und holen den Abgleich nach.
 - Verschiedene Stände werden je Angabe zusammengeführt. Nur wenn ihr dieselbe Angabe verschieden geändert habt, fragt die App nach. Doppelt eingetragene Einträge und doppelt angelegte Kinder lassen sich zusammenlegen.
-- Abgeglichen wird beim Öffnen, nach jeder Eingabe und alle 30 Sekunden, solange die App offen ist.
+- Abgeglichen wird beim Öffnen, nach jeder Eingabe, alle 30 Sekunden bei offener App und sonst etwa alle 15 Minuten. Kürzer erlaubt Android es ohne Google-Dienste nicht, und manche Hersteller bremsen zusätzlich.
 - Die Verbindung ist unverschlüsselt und nur fürs eigene WLAN gedacht. Den Port nicht ins Internet freigeben, von unterwegs ein VPN nutzen.
 
 ## Entwickeln

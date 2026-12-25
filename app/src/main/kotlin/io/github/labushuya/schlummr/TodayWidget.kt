@@ -1,15 +1,17 @@
 package io.github.labushuya.schlummr
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
 
-/** Startbildschirm-Widget: Zustand, Stoppuhr und drei Tasten, die die App an der richtigen Stelle öffnen. */
+/** Startbildschirm-Widget: Zustand, Stoppuhr, letzter Eintrag. Schlaf und Windeln trägt es selbst ein, Trinken öffnet die App. */
 class TodayWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         update(context, Live.current(context).optJSONObject("widget"))
@@ -39,10 +41,19 @@ class TodayWidget : AppWidgetProvider() {
             val asleep = state?.optBoolean("asleep") ?: false
             v.setTextViewText(R.id.w_sleep, context.getString(if (asleep) R.string.action_awake else R.string.sc_sleep))
             v.setOnClickPendingIntent(R.id.w_root, Live.open(context, null))
-            v.setOnClickPendingIntent(R.id.w_sleep, Live.open(context, "sleep"))
+            val note = state?.optString("note").orEmpty()
+            v.setTextViewText(R.id.w_note, note)
+            v.setViewVisibility(R.id.w_note, if (note.isEmpty()) View.GONE else View.VISIBLE)
             v.setOnClickPendingIntent(R.id.w_feed, Live.open(context, "feed"))
-            v.setOnClickPendingIntent(R.id.w_diaper, Live.open(context, "diaper"))
+            // Ohne Kind gibt es noch nichts einzutragen
+            val ready = !state?.optString("child").isNullOrEmpty()
+            v.setOnClickPendingIntent(R.id.w_sleep, if (ready) entry(context, ActionReceiver.WIDGET_SLEEP) else Live.open(context, null))
+            v.setOnClickPendingIntent(R.id.w_wet, if (ready) entry(context, ActionReceiver.WIDGET_WET) else Live.open(context, null))
+            v.setOnClickPendingIntent(R.id.w_dirty, if (ready) entry(context, ActionReceiver.WIDGET_DIRTY) else Live.open(context, null))
             return v
         }
+
+        private fun entry(context: Context, action: String): PendingIntent =
+            PendingIntent.getBroadcast(context, action.hashCode(), Intent(context, ActionReceiver::class.java).setAction(action), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 }

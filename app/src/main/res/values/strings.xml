@@ -14,9 +14,16 @@
     <string name="sc_feed">Trinken</string>
     <string name="sc_diaper">Wickeln</string>
     <string name="widget_name">Heute</string>
-    <string name="widget_description">Wach- oder Schlafzeit und die drei wichtigsten Tasten</string>
+    <string name="widget_description">Wach- oder Schlafzeit, Schlaf und Windeln mit einem Tipp eintragen</string>
     <string name="widget_open">Tippen zum Öffnen</string>
     <string name="widget_awake">Wach</string>
     <string name="updated_title">schlummr %1$s ist installiert</string>
     <string name="updated_text">Tippen zum Öffnen</string>
+    <string name="widget_wet">Klein</string>
+    <string name="widget_dirty">Groß</string>
+    <string name="sleeping">%1$s schläft</string>
+    <string name="since">Seit %1$s</string>
+    <string name="note_sleep">Zuletzt: eingeschlafen, %1$s</string>
+    <string name="note_wet">Zuletzt: Windel klein, %1$s</string>
+    <string name="note_dirty">Zuletzt: Windel groß, %1$s</string>
 </resources>

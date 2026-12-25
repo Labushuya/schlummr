@@ -12,7 +12,10 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /**
  * Alles, was außerhalb der geöffneten App sichtbar ist: laufende Timer als Benachrichtigung,
@@ -168,7 +171,40 @@ object Live {
 
     fun clearUpdated(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(NOTE_UPDATED)
 
-    // ---- Zustand nach einem Tipp in der Benachrichtigung fortschreiben
+    /** Läuft gerade ein Schlaf, seine Kennung. */
+    fun runningSleep(context: Context): String? {
+        val timers = current(context).optJSONArray("timers") ?: return null
+        for (i in 0 until timers.length()) if (timers.getJSONObject(i).optString("kind") == "sleep") return timers.getJSONObject(i).getString("id")
+        return null
+    }
+
+    fun widgetChild(context: Context): String? = current(context).optJSONObject("widget")?.optString("child")?.takeIf { it.isNotEmpty() }
+
+    // ---- Zustand nach einem Tipp in Benachrichtigung oder Widget fortschreiben
+
+    /** Sofort sichtbar machen, was im Widget eingetragen wurde. Genau rechnet danach js/background.js */
+    @Synchronized
+    fun afterEntry(context: Context, rec: JSONObject) {
+        val live = current(context)
+        val widget = live.optJSONObject("widget") ?: return
+        val start = rec.getLong("start")
+        val clock = SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(start))
+        if (rec.getString("type") == "sleep") {
+            val title = context.getString(R.string.sleeping, widget.optString("name"))
+            val timers = live.optJSONArray("timers") ?: JSONArray()
+            timers.put(JSONObject().put("kind", "sleep").put("id", rec.getString("id")).put("title", title).put("text", context.getString(R.string.since, clock)).put("base", start).put("running", true))
+            live.put("timers", timers)
+            val reminders = JSONArray()
+            val old = live.optJSONArray("reminders") ?: JSONArray()
+            for (i in 0 until old.length()) if (old.getJSONObject(i).optInt("id") != 1) reminders.put(old.getJSONObject(i))
+            live.put("reminders", reminders)
+            widget.put("title", title).put("asleep", true).put("base", start).put("text", "")
+            widget.put("note", context.getString(R.string.note_sleep, clock))
+        } else {
+            widget.put("note", context.getString(if (rec.getJSONObject("data").optBoolean("dirty")) R.string.note_dirty else R.string.note_wet, clock))
+        }
+        apply(context, live)
+    }
 
     @Synchronized
     fun afterSleepStopped(context: Context, rec: JSONObject) {

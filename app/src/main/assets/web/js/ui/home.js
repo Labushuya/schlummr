@@ -3,7 +3,7 @@ import { DAY, HOUR, MIN, clock, duration, startOfDay, stopwatch } from '../time.
 import { ageLabel, ageOf, dayStats, planDay, sideTotals } from '../rhythm.js';
 import { SIDE } from '../labels.js';
 import { haptic } from '../native.js';
-import { EventRow, describe, toneOf, useApp, useWidth } from './common.js';
+import { EventRow, describe, fromOther, toneOf, useApp, useWidth, whenLong } from './common.js';
 import { Badge, Icon } from './icons.js';
 import { CycleWave, Ring } from './ring.js';
 import { QuestionCard } from './questions.js';
@@ -95,18 +95,18 @@ export function LastCard() {
   };
   return html`<section class="last" aria-label="Letzter Eintrag">
     <div class="last-row"><button class="last-main" onClick=${() => openSheet({ kind: 'edit', id: e.id })}><${Badge} tone=${d.tone} name=${d.glyph} />
-      <span><b>${d.title}</b><small>${[d.when, d.detail, age < 2 * MIN ? 'gerade gespeichert' : ''].filter(Boolean).join(', ')}</small></span></button>
+      <span><b>${d.title}</b><small>${[whenLong(e, now), d.detail, fromOther(store, e) && `von ${fromOther(store, e)}`, age < 2 * MIN ? 'gerade gespeichert' : ''].filter(Boolean).join(', ')}</small></span></button>
       <button class="round" onClick=${() => openSheet({ kind: 'edit', id: e.id })} aria-label="Eintrag ändern"><${Icon} name="edit" size=${22} /></button>
       <button class="round" onClick=${remove} aria-label="Eintrag löschen"><${Icon} name="trash" size=${22} /></button></div>
-    <div class="chips">
+    ${e.type === 'growth' ? null : html`<div class="chips">
       <button onClick=${move(-5)} aria-label=${`${what} 5 Minuten früher`}>−5 min</button>
       <button onClick=${move(5)} disabled=${(e.type === 'sleep' && e.end != null ? e.end : e.start) >= at} aria-label=${`${what} 5 Minuten später`}>+5 min</button>
       ${e.type === 'diaper' ? html`<button aria-pressed=${!!e.data.wet} class=${e.data.wet ? 'on' : ''} data-tone="wet" disabled=${e.data.wet && !e.data.dirty} onClick=${() => data({ wet: !e.data.wet })}>Klein</button>
         <button aria-pressed=${!!e.data.dirty} class=${e.data.dirty ? 'on' : ''} data-tone="dirty" disabled=${e.data.dirty && !e.data.wet} onClick=${() => data({ dirty: !e.data.dirty })}>Groß</button>` : null}
-      ${e.type === 'bottle' ? html`<button onClick=${() => data({ ml: Math.max(5, e.data.ml - 10) })}>−10 ml</button><button onClick=${() => data({ ml: e.data.ml + 10 })}>+10 ml</button>` : null}
+      ${e.type === 'bottle' || e.type === 'pump' ? html`<button onClick=${() => data({ ml: Math.max(5, e.data.ml - 10) })}>−10 ml</button><button onClick=${() => data({ ml: e.data.ml + 10 })}>+10 ml</button>` : null}
       ${e.type === 'breast' ? html`<button onClick=${() => store.swapSides(e)}><${Icon} name="swap" size=${18} />Seiten tauschen</button>` : null}
       ${e.type === 'sleep' && e.end != null && now - e.end < 3 * HOUR && !store.runningSleep(id) ? html`<button onClick=${() => store.update(e.id, { end: null })}>Schläft weiter</button>` : null}
-    </div></section>`;
+    </div>`}</section>`;
 }
 
 function Cycle() {

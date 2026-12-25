@@ -7,7 +7,29 @@ export const AMOUNT = { taste: 'probiert', some: 'etwas', lots: 'viel' };
 /** @type {Record<string,string>} */
 export const TEXTURE = { liquid: 'flüssig', soft: 'breiig', firm: 'fest' };
 export const SIDE = { L: 'Links', R: 'Rechts' };
-export const TYPE = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', solid: 'Brei', diaper: 'Windel', wake: 'Aufgewacht' };
+/** Beim Abpumpen. @type {Record<string,string>} */
+export const PUMP = { L: 'Links', B: 'Beide', R: 'Rechts' };
+export const TYPE = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', solid: 'Brei', diaper: 'Windel', wake: 'Aufgewacht', pump: 'Abpumpen', growth: 'Gewicht und Größe' };
+
+const num = (/** @type {number} */ n, /** @type {number} */ digits) => n.toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: digits });
+/** @param {number} g */
+export const kg = (g) => `${(g / 1000).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} kg`;
+/** @param {number} mm */
+export const cm = (mm) => `${num(mm / 10, 1)} cm`;
+
+/** Ein Eintrag in zwei, drei Wörtern, fürs Widget. @param {any} e */
+export function brief(e) {
+  switch (e.type) {
+    case 'sleep': return e.end == null ? 'eingeschlafen' : 'aufgewacht';
+    case 'breast': return 'gestillt';
+    case 'bottle': return `Flasche ${e.data.ml} ml`;
+    case 'solid': return 'Brei';
+    case 'diaper': return e.data.wet && e.data.dirty ? 'Windel klein und groß' : e.data.dirty ? 'Windel groß' : e.data.wet ? 'Windel klein' : 'Windel trocken';
+    case 'pump': return `abgepumpt ${e.data.ml} ml`;
+    case 'growth': return 'gemessen';
+    default: return 'aufgewacht';
+  }
+}
 
 /** Stuhlfarben mit Anzeige-Farbton. @type {Record<string,{name:string,hex:string}>} */
 export const STOOL = {

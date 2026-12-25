@@ -24,6 +24,8 @@
   --wet: #d8b431;
   --dirty: #b0703f;
   --dry: #8d8397;
+  --pump: #45b8a8;
+  --growth: #92a6c6;
   --window: #f0b35c;
   --on-tone: #1a1420;
   --glow: 26%;
@@ -37,6 +39,8 @@
   --wet: #a37f00;
   --dirty: #85502a;
   --dry: #7d7288;
+  --pump: #14786c;
+  --growth: #4f6789;
   --window: #c4770f;
   --on-tone: #ffffff;
   --glow: 20%;
@@ -114,6 +118,8 @@
   --wet: #d95a47;
   --dirty: #82291d;
   --dry: #5c1c13;
+  --pump: #a33326;
+  --growth: #96382b;
   --window: #ff7a63;
   --on-tone: #0c0201;
   --glow: 18%;
@@ -126,6 +132,8 @@
 [data-tone='wet'] { --tone: var(--wet); }
 [data-tone='dirty'], [data-tone='both'] { --tone: var(--dirty); }
 [data-tone='dry'] { --tone: var(--dry); }
+[data-tone='pump'] { --tone: var(--pump); }
+[data-tone='growth'] { --tone: var(--growth); }
 
 /* ---- Grundlagen */
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -265,6 +273,7 @@ p.center { text-align: center; }
 .events.line .future + .now-line::before, .events.line .now-line::before { display: none; }
 .event-text { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .event-text small, .event-when small { color: var(--muted); }
+.who-by { display: inline-flex; align-items: center; gap: 4px; }
 .event-when { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .now-line { color: var(--window); font-weight: 640; font-size: 0.9375rem; padding: 4px 0 4px 54px; }
 
@@ -396,6 +405,10 @@ input[type='range'] { width: 100%; height: 40px; accent-color: var(--sleep); bac
 .devices li > span { display: flex; flex-direction: column; }
 .ok { display: flex; align-items: center; gap: 8px; font-weight: 640; }
 
+.qr { width: min(100%, 300px); align-self: center; border-radius: 16px; }
+.with-icon { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 18px; }
+
 /* ---- Rückfragen zum Abgleich */
 .ask { background: var(--surface); border-radius: 22px; padding: 16px 14px 14px 18px; box-shadow: inset 5px 0 0 var(--window); }
 .options { display: grid; gap: 8px; }
@@ -453,6 +466,10 @@ input[type='range'] { width: 100%; height: 40px; accent-color: var(--sleep); bac
 .bar .bottle { fill: var(--bottle); }
 .bar .wet { fill: var(--wet); }
 .bar .dirty { fill: var(--dirty); }
+.bar .pump { fill: var(--pump); }
+.growth-line { fill: none; stroke: var(--growth); stroke-width: 2.5; stroke-linejoin: round; }
+.growth-dot { fill: var(--growth); stroke: var(--bg); stroke-width: 2; }
+.chart .axis.strong { fill: var(--ink); font-weight: 640; font-size: 14px; }
 .bar.sel .hit { fill: color-mix(in srgb, var(--ink) 8%, transparent); }
 .bar.sel .axis { fill: var(--ink); font-weight: 640; }
 

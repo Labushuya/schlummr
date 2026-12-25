@@ -91,7 +91,9 @@ export function looksDouble(a, b, now) {
   switch (a.type) {
     case 'diaper': return gap <= 10 * MIN;
     case 'bottle': return gap <= 15 * MIN;
+    case 'pump': return gap <= 15 * MIN;
     case 'solid': return gap <= 20 * MIN;
+    case 'growth': return gap <= 60 * MIN;
     case 'sleep':
     case 'breast': {
       const [ea, eb] = [a.end ?? now, b.end ?? now];

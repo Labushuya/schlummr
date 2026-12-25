@@ -3,34 +3,37 @@ package io.github.labushuya.schlummr
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
+import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.provider.DocumentsContract
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.webkit.JavascriptInterface
+import android.webkit.WebView
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/** `SchlummrNative` in der Oberfläche. Gegenstück: assets/web/js/native.js */
-class Bridge(private val activity: MainActivity) {
-    private val db = Db.get(activity)
-    private val io = Executors.newSingleThreadExecutor()
-    private var file: Pending? = null
+/**
+ * `SchlummrNative` in der Oberfläche. Gegenstück: assets/web/js/native.js
+ * Dieser Teil steht auch js/background.js ohne sichtbare App zur Verfügung.
+ */
+abstract class DataBridge(protected val app: Context) {
+    protected val db = Db.get(app)
+    protected val io: ExecutorService = Executors.newSingleThreadExecutor()
 
-    private class Pending(val id: Int, val text: String?)
+    protected abstract fun js(code: String)
 
-    fun close() = io.shutdown()
-
-    // ---- Daten
     @JavascriptInterface
     fun load(): String = db.dump()
 
@@ -41,7 +44,51 @@ class Bridge(private val activity: MainActivity) {
     fun setKv(key: String, json: String) = db.setKv(key, json)
 
     @JavascriptInterface
-    fun setLive(json: String) = Live.apply(activity.applicationContext, JSONObject(json))
+    fun setLive(json: String) = Live.apply(app, JSONObject(json))
+
+    @JavascriptInterface
+    fun version(): String = BuildConfig.VERSION_NAME
+
+    /** Abgleich mit dem eigenen Server. */
+    @JavascriptInterface
+    fun post(id: Int, url: String, token: String, body: String) = background {
+        try {
+            val (status, text) = Http.post(url, token, body)
+            resolve(id, JSONObject().put("status", status).put("body", text).toString())
+        } catch (e: Exception) {
+            reject(id, e.javaClass.simpleName)
+        }
+    }
+
+    fun close() = io.shutdown()
+
+    protected fun background(work: () -> Unit) {
+        if (!io.isShutdown) io.execute(work)
+    }
+
+    /** @param json fertiger JSON-Wert */
+    protected fun resolve(id: Int, json: String) = js("window.__schlummr.resolve($id,$json)")
+
+    protected fun reject(id: Int, message: String) = js("window.__schlummr.reject($id,${JSONObject.quote(message)})")
+}
+
+/** Für js/background.js in der unsichtbaren WebView. */
+class HeadlessBridge(app: Context, private val web: WebView, private val finished: () -> Unit) : DataBridge(app) {
+    override fun js(code: String) {
+        web.post { if (!io.isShutdown) web.evaluateJavascript(code, null) }
+    }
+
+    @JavascriptInterface
+    fun done() = finished()
+}
+
+/** Alles, was die sichtbare Oberfläche zusätzlich braucht. */
+class Bridge(private val activity: MainActivity) : DataBridge(activity.applicationContext) {
+    private var file: Pending? = null
+
+    private class Pending(val id: Int, val text: String?)
+
+    override fun js(code: String) = activity.js(code)
 
     // ---- Oberfläche
     @JavascriptInterface
@@ -64,9 +111,6 @@ class Bridge(private val activity: MainActivity) {
     fun haptic() = activity.runOnUiThread {
         activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
     }
-
-    @JavascriptInterface
-    fun version(): String = BuildConfig.VERSION_NAME
 
     @JavascriptInterface
     fun openUrl(url: String) {
@@ -104,6 +148,46 @@ class Bridge(private val activity: MainActivity) {
         }
     }
 
+    /** Darf die App ohne Einschränkung im Hintergrund arbeiten? */
+    @JavascriptInterface
+    fun batteryFree(): Boolean = activity.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(activity.packageName)
+
+    @JavascriptInterface
+    fun openBatterySettings() = start(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+
+    // ---- Widget
+    @JavascriptInterface
+    fun canPinWidget(): Boolean = activity.getSystemService(AppWidgetManager::class.java)?.isRequestPinAppWidgetSupported == true
+
+    @JavascriptInterface
+    fun pinWidget() = activity.runOnUiThread {
+        activity.getSystemService(AppWidgetManager::class.java)?.requestPinAppWidget(ComponentName(activity, TodayWidget::class.java), null, null)
+    }
+
+    // ---- Hintergrund und automatische Sicherung
+    @JavascriptInterface
+    fun plan() = Background.plan(app)
+
+    @JavascriptInterface
+    fun backupState(): String = AutoBackup.state(app).toString()
+
+    @JavascriptInterface
+    fun chooseBackupFolder(id: Int) = pick(
+        Pending(id, null),
+        REQUEST_FOLDER,
+        Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")),
+    )
+
+    @JavascriptInterface
+    fun backupNow(id: Int) = background { resolve(id, AutoBackup.run(app).toString()) }
+
+    @JavascriptInterface
+    fun backupOff() {
+        AutoBackup.off(app)
+        Background.plan(app)
+    }
+
     private fun start(intent: Intent) = activity.runOnUiThread {
         try {
             activity.startActivity(intent)
@@ -123,7 +207,7 @@ class Bridge(private val activity: MainActivity) {
     fun openInstallSettings() = activity.runOnUiThread { Updater.openSettings(activity) }
 
     @JavascriptInterface
-    fun checkUpdate(id: Int) = io.execute {
+    fun checkUpdate(id: Int) = background {
         try {
             resolve(id, Updater.check()?.toString() ?: "null")
         } catch (e: Exception) {
@@ -132,7 +216,7 @@ class Bridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
-    fun installUpdate(id: Int) = io.execute {
+    fun installUpdate(id: Int) = background {
         try {
             Updater.install(activity.applicationContext) { activity.js("window.__schlummr.onUpdateProgress($it)") }
             resolve(id, "true")
@@ -174,16 +258,20 @@ class Bridge(private val activity: MainActivity) {
     fun onFileResult(request: Int, uri: Uri?) {
         val p = file ?: return
         file = null
-        if (uri == null) return resolve(p.id, if (request == REQUEST_EXPORT) "false" else "null")
-        io.execute {
+        if (uri == null) return resolve(p.id, if (request == REQUEST_IMPORT) "null" else "false")
+        background {
             try {
-                if (request == REQUEST_EXPORT) {
+                if (request == REQUEST_FOLDER) {
+                    AutoBackup.choose(app, uri)
+                    Background.plan(app)
+                    resolve(p.id, "true")
+                } else if (request == REQUEST_EXPORT) {
                     val out = activity.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("no stream")
                     out.use { it.write(p.text.orEmpty().toByteArray()) }
                     resolve(p.id, "true")
                 } else {
                     val input = activity.contentResolver.openInputStream(uri) ?: throw IOException("no stream")
-                    resolve(p.id, JSONObject.quote(input.use { readLimited(it) }))
+                    resolve(p.id, JSONObject.quote(input.use { Http.readLimited(it) }))
                 }
             } catch (e: Exception) {
                 reject(p.id, e.javaClass.simpleName)
@@ -191,55 +279,9 @@ class Bridge(private val activity: MainActivity) {
         }
     }
 
-    // ---- Abgleich mit dem eigenen Server
-    @JavascriptInterface
-    fun post(id: Int, url: String, token: String, body: String) = io.execute {
-        var con: HttpURLConnection? = null
-        try {
-            val target = URL(url)
-            if (target.protocol != "http" && target.protocol != "https") throw IOException("protocol")
-            con = (target.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 6_000
-                readTimeout = 20_000
-                doOutput = true
-                useCaches = false
-                // Einer Umleitung folgen hieße, den Schlüssel womöglich woanders abzugeben.
-                instanceFollowRedirects = false
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("Authorization", "Bearer $token")
-            }
-            con.outputStream.use { it.write(body.toByteArray()) }
-            val status = con.responseCode
-            val text = if (status == 200) con.inputStream.use { readLimited(it) } else ""
-            resolve(id, JSONObject().put("status", status).put("body", text).toString())
-        } catch (e: Exception) {
-            reject(id, e.javaClass.simpleName)
-        } finally {
-            con?.disconnect()
-        }
-    }
-
-    private fun readLimited(input: java.io.InputStream): String {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val n = input.read(buffer)
-            if (n < 0) break
-            out.write(buffer, 0, n)
-            if (out.size() > MAX_BYTES) throw IOException("too large")
-        }
-        return out.toString("UTF-8")
-    }
-
-    /** @param json fertiger JSON-Wert */
-    private fun resolve(id: Int, json: String) = activity.js("window.__schlummr.resolve($id,$json)")
-
-    private fun reject(id: Int, message: String) = activity.js("window.__schlummr.reject($id,${JSONObject.quote(message)})")
-
     private companion object {
         const val REQUEST_EXPORT = 11
         const val REQUEST_IMPORT = 12
-        const val MAX_BYTES = 40 * 1024 * 1024
+        const val REQUEST_FOLDER = 13
     }
 }

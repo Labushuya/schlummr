@@ -2,10 +2,10 @@ import { html, useEffect, useState } from '../../vendor/preact-htm.js';
 import { clock, clockOfMinutes, dayName, duration, fromIsoDate, toIsoDate, calendarDays, DAY } from '../time.js';
 import { ageLabel, normsAt, ageOf } from '../rhythm.js';
 import * as native from '../native.js';
-import { Choice, Sheet, Switch, useApp } from './common.js';
+import { Choice, Sheet, Switch, phoneName, useApp } from './common.js';
 import { Icon } from './icons.js';
 import { newer } from '../update.js';
-import { phoneName } from './questions.js';
+import { encode } from '../../vendor/qr.js';
 
 /** @param {number|null|undefined} m */
 const toTime = (m) => (m == null ? '' : clockOfMinutes(m));
@@ -73,6 +73,9 @@ export function ChildrenSheet() {
   <//>`;
 }
 
+/** „Heute“ mitten im Satz. @param {string} day */
+const lower = (day) => day.replace(/^(Heute|Gestern)/, (x) => x.toLowerCase());
+
 /** Zustand des Abgleichs in einem Satz. @param {import('../store.js').Store} store */
 function syncLine(store) {
   const s = store.settings;
@@ -91,42 +94,96 @@ function Devices() {
   const other = s.devices.filter((d) => d.id !== s.deviceId && now - d.seen < 14 * DAY);
   const ahead = other.find((d) => newer(d.app, updater.current));
   const behind = other.find((d) => newer(updater.current, d.app));
-  return html`<div class="field"><span>Verbundene Handys</span><ul class="picklist devices">${s.devices.map((d) => html`<li><${Icon} name="phones" />
-      <span><b>${phoneName(store, d.id)}</b><small>Version ${d.app}, zuletzt ${dayName(d.seen, now).replace(/^(Heute|Gestern)/, (x) => x.toLowerCase())} um ${clock(d.seen)}</small></span></li>`)}</ul></div>
+  return html`<div class="field"><span>Verbundene Handys</span><ul class="picklist devices">${s.devices.map((d) => html`<li><${Icon} name="phone" />
+      <span><b>${phoneName(store, d.id)}</b><small>Version ${d.app}, zuletzt ${lower(dayName(d.seen, now))} um ${clock(d.seen)}</small></span></li>`)}</ul></div>
     ${ahead ? html`<p class="note">${phoneName(store, ahead.id)} nutzt schon ${ahead.app}. Bitte aktualisiere auch dieses Handy.</p>`
       : behind ? html`<p class="note">${phoneName(store, behind.id)} nutzt noch ${behind.app}. Bitte dort aktualisieren.</p>` : null}`;
 }
 
-/** @param {{first?:boolean}} p */
-export function SyncSheet({ first = false }) {
+/** Immer dunkel auf hell, sonst erkennt ihn nicht jede Kamera. @param {{text:string}} p */
+function QrCode({ text }) {
+  const { data, size } = encode(text, { ecc: 'M', border: 3 });
+  const path = data.map((/** @type {boolean[]} */ row, /** @type {number} */ y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : '')).join('')).join('');
+  return html`<svg class="qr" viewBox=${`0 0 ${size} ${size}`} role="img" aria-label="QR-Code zum Verbinden" shape-rendering="crispEdges"><rect width=${size} height=${size} fill="#ffffff" /><path d=${path} fill="#1c1722" /></svg>`;
+}
+/** @param {string} url @param {string} token */
+export const inviteLink = (url, token) => `${url.replace(/\/+$/, '')}/verbinden#${encodeURIComponent(token)}`;
+
+/** Android hält Apps im Hintergrund gern an. */
+function BatteryNote() {
+  return native.batteryFree() ? null : html`<p class="note">Android darf schlummr im Hintergrund anhalten, dann kommt manches zu spät. Stell die App dort auf „Nicht optimieren“. Bei HONOR und Huawei zusätzlich unter Akku, App-Start. <button class="link" onClick=${native.openBatterySettings}>Akku-Einstellungen</button></p>`;
+}
+
+/** @param {{first?:boolean, invite?:{url:string, token:string}}} p */
+export function SyncSheet({ first = false, invite }) {
   const { store, closeSheet } = useApp();
   const st = store.settings;
-  const [url, setUrl] = useState(st.syncUrl);
-  const [token, setToken] = useState(st.syncToken);
+  const [url, setUrl] = useState(invite?.url ?? st.syncUrl);
+  const [token, setToken] = useState(invite?.token ?? st.syncToken);
   const [name, setName] = useState(st.deviceName);
+  const [code, setCode] = useState(false);
+  const [edit, setEdit] = useState(!!invite || !st.syncUrl);
   const bad = url && !/^https?:\/\/[^\s/]+/.test(url.trim()) ? 'Die Adresse beginnt mit http:// oder https://' : '';
   const s = store.syncState;
   const on = !!st.syncUrl;
   const same = on && url.trim() === st.syncUrl && token.trim() === st.syncToken;
+  const good = on && s !== 'error' && !!st.syncedAt;
   const off = Math.round(Math.abs(store.clockOff) / 60_000);
   const rename = () => { if (name.trim() !== st.deviceName) { store.set({ deviceName: name.trim() }); store.sync(); } };
   // Auf dem zweiten Handy: Sobald das Kind da ist, kann es losgehen
   useEffect(() => { if (first && store.child) closeSheet(); }, [first && !!store.child]);
+  useEffect(() => { if (good && same) setEdit(false); }, [good && same]);
+  const nameField = html`<label class="field"><span>Dieses Handy heißt</span><input type="text" placeholder="zum Beispiel Mamas Handy" maxlength="30" value=${name} autocomplete="off" onInput=${(/** @type {any} */ e) => setName(e.target.value)} onBlur=${rename} /></label>`;
   return html`<${Sheet} title="Zwei Handys" onClose=${closeSheet}>
-    <p class="quiet">${first ? 'Trag dieselben Angaben ein wie auf dem ersten Handy. Kind und Einträge kommen dann von selbst.' : 'Beide Handys sprechen mit einem kleinen Server bei euch zu Hause, zum Beispiel auf dem Raspberry Pi. Ohne Server bleibt alles nur auf diesem Handy.'}</p>
+    ${good ? html`<p class="ok"><${Icon} name="check" size=${20} />${syncLine(store)}</p>`
+      : html`<p class="quiet">${invite ? 'Die Angaben kommen vom anderen Handy. Gib diesem Handy noch einen Namen und tippe auf Verbinden.' : first ? 'Am schnellsten: Auf dem ersten Handy Einstellungen, Zwei Handys, „QR-Code zeigen“ und den Code hier mit der Kamera scannen. Oder dieselben Angaben eintragen.' : 'Beide Handys sprechen mit einem kleinen Server bei euch zu Hause, zum Beispiel auf dem Raspberry Pi. Ohne Server bleibt alles nur auf diesem Handy.'}</p>`}
     ${s === 'error' ? html`<p class="note" role="alert">${store.syncError === '401' ? 'Der Server lehnt den Zugangsschlüssel ab.' : 'Der Server ist gerade nicht erreichbar. Einträge bleiben hier und werden später abgeglichen.'}</p>` : null}
-    ${on && s !== 'error' && st.syncedAt ? html`<p class="ok"><${Icon} name="check" size=${20} />${syncLine(store)}</p>` : null}
-    ${on && first && st.syncedAt && !store.child ? html`<p class="note">Verbunden, aber auf dem Server ist noch kein Kind. Verbinde zuerst das andere Handy.</p>` : null}
-    ${on && st.syncedAt && store.serverOld ? html`<p class="note">Der Server ist älter als die App. Bis er aktualisiert ist, gilt bei verschiedenen Ständen einfach der neuere.</p>` : null}
+    ${good && first && !store.child ? html`<p class="note">Verbunden, aber auf dem Server ist noch kein Kind. Verbinde zuerst das andere Handy.</p>` : null}
+    ${good && store.serverOld ? html`<p class="note">Der Server ist älter als die App. Bis er aktualisiert ist, gilt bei verschiedenen Ständen einfach der neuere.</p>` : null}
     ${on && off >= 3 ? html`<p class="note">Die Uhr dieses Handys geht etwa ${duration(off * 60_000)} ${store.clockOff > 0 ? 'vor' : 'nach'}. Schalte in Android die automatische Uhrzeit ein, sonst passen eure Zeiten nicht zusammen.</p>` : null}
-    <label class="field"><span>Dieses Handy heißt</span><input type="text" placeholder="zum Beispiel Mamas Handy" maxlength="30" value=${name} autocomplete="off" onInput=${(/** @type {any} */ e) => setName(e.target.value)} onBlur=${rename} /></label>
-    <label class="field"><span>Adresse des Servers</span><input type="url" inputmode="url" placeholder="http://raspberrypi:8787" value=${url} autocomplete="off" autocapitalize="off" onInput=${(/** @type {any} */ e) => setUrl(e.target.value)} /></label>
-    <label class="field"><span>Zugangsschlüssel (SCHLUMMR_TOKEN)</span><input type="text" value=${token} autocomplete="off" autocapitalize="off" spellcheck=${false} onInput=${(/** @type {any} */ e) => setToken(e.target.value)} /></label>
-    ${bad ? html`<p class="note">${bad}</p>` : null}
-    ${same ? html`<button class="secondary" disabled=${s === 'busy'} onClick=${() => store.sync()}>Jetzt abgleichen</button>`
-      : html`<button class="primary" disabled=${!!bad || !url.trim() || !token.trim() || s === 'busy'} onClick=${() => { store.set({ deviceName: name.trim() }); store.connect(url, token); }}>Verbinden und abgleichen</button>`}
-    <${Devices} />
-    ${on ? html`<button class="link center-self" onClick=${() => { store.connect('', ''); setUrl(''); setToken(''); }}>Abgleich beenden</button>` : null}
+
+    ${edit ? html`${nameField}
+      <label class="field"><span>Adresse des Servers</span><input type="url" inputmode="url" placeholder="http://raspberrypi:8787" value=${url} autocomplete="off" autocapitalize="off" onInput=${(/** @type {any} */ e) => setUrl(e.target.value)} /></label>
+      <label class="field"><span>Zugangsschlüssel (SCHLUMMR_TOKEN)</span><input type="text" value=${token} autocomplete="off" autocapitalize="off" spellcheck=${false} onInput=${(/** @type {any} */ e) => setToken(e.target.value)} /></label>
+      ${bad ? html`<p class="note">${bad}</p>` : null}
+      <button class="primary" disabled=${!!bad || !url.trim() || !token.trim() || s === 'busy'} onClick=${() => { store.set({ deviceName: name.trim() }); if (same) store.sync(); else store.connect(url, token); }}>Verbinden und abgleichen</button>`
+      : html`${store.serverJoin ? (code
+          ? html`<div class="field"><span>Mit der Kamera des anderen Handys scannen. Es muss im selben WLAN sein.</span><${QrCode} text=${inviteLink(st.syncUrl, st.syncToken)} /></div>
+              <p class="quiet small">Der Code enthält euren Zugangsschlüssel. Zeig ihn nur Leuten, die mitlesen dürfen.</p>`
+          : html`<button class="primary with-icon" onClick=${() => setCode(true)}><${Icon} name="qr" />QR-Code für ein weiteres Handy</button>`)
+          : good ? html`<p class="note">Für den QR-Code braucht der Server die neue Fassung: auf dem Pi im Ordner schlummr <b>git pull</b>, dann in sync-server <b>docker compose up -d --build</b>.</p>` : null}
+        <${Devices} />
+        ${nameField}
+        <${Switch} label="Auch bei geschlossener App abgleichen" hint="Etwa alle 15 Minuten, solange der Server erreichbar ist. So stimmen Timer und Erinnerungen auf beiden Handys." on=${st.syncBackground} onChange=${(/** @type {boolean} */ syncBackground) => { store.set({ syncBackground }); native.plan(); }} />
+        ${st.syncBackground ? html`<${BatteryNote} />` : null}
+        <button class="secondary" disabled=${s === 'busy'} onClick=${() => store.sync()}>Jetzt abgleichen</button>
+        <div class="links"><button class="link" onClick=${() => setEdit(true)}>Serverdaten ändern</button>
+          <button class="link" onClick=${() => { store.connect('', ''); setUrl(''); setToken(''); setEdit(true); }}>Abgleich beenden</button></div>`}
+  <//>`;
+}
+
+/** Tägliche Sicherung in einen Ordner. */
+export function BackupSheet() {
+  const { now, closeSheet, toast } = useApp();
+  const [b, setB] = useState(() => native.backupState());
+  const run = (/** @type {()=>Promise<boolean>} */ f) => async () => {
+    try {
+      const ok = await f();
+      setB(native.backupState());
+      if (ok) toast({ text: 'Gesichert' });
+    } catch {
+      toast({ text: 'Dieser Ordner lässt sich nicht verwenden. Bitte einen anderen wählen.' });
+    }
+  };
+  return html`<${Sheet} title="Automatisch sichern" onClose=${closeSheet}>
+    <p class="quiet">Einmal am Tag landet eine Sicherung in einem Ordner deiner Wahl. Die letzten 14 bleiben liegen. Einlesen kannst du sie in den Einstellungen.</p>
+    ${b.on ? html`<p class="ok"><${Icon} name="check" size=${20} />Ordner „${b.name}“${b.at ? `, zuletzt ${lower(dayName(b.at, now))} um ${clock(b.at)}` : ''}</p>
+      ${b.error ? html`<p class="note" role="alert">Die letzte Sicherung hat nicht geklappt. Gibt es den Ordner noch? Wähle ihn sonst neu aus.</p>` : null}
+      <button class="secondary" onClick=${run(native.backupNow)}>Jetzt sichern</button>
+      <div class="links"><button class="link" onClick=${run(native.chooseBackupFolder)}>Anderer Ordner</button>
+        <button class="link" onClick=${() => { native.backupOff(); setB(native.backupState()); }}>Ausschalten</button></div>`
+      : html`<button class="primary" onClick=${run(native.chooseBackupFolder)}>Ordner auswählen</button>
+        <p class="quiet small">Leg dafür am besten einen eigenen Ordner an, zum Beispiel „schlummr“ in deinen Dokumenten.</p>`}
   <//>`;
 }
 
@@ -142,6 +199,7 @@ export function RemindSheet() {
   return html`<${Sheet} title="Erinnerungen" onClose=${closeSheet}>
     ${native.notificationsAllowed() ? null : html`<p class="note">Benachrichtigungen sind für schlummr ausgeschaltet. <button class="link" onClick=${() => native.requestNotifications()}>Erlauben</button></p>`}
     ${native.exactAlarmsAllowed() ? null : html`<p class="note">Android darf Erinnerungen gerade um einige Minuten verzögern. <button class="link" onClick=${() => native.openExactAlarmSettings()}>Pünktlich erlauben</button></p>`}
+    ${s.remindSleep || s.feedHours > 0 ? html`<${BatteryNote} />` : null}
     <${Switch} label="Vor dem Schlaffenster" hint="Damit genug Zeit zum Einschlafen bleibt." on=${s.remindSleep} onChange=${(/** @type {boolean} */ remindSleep) => remind(store, { remindSleep })} />
     ${s.remindSleep ? html`<${Choice} label="Vorlauf" value=${s.leadMin} onChange=${(/** @type {number} */ leadMin) => store.set({ leadMin })} options=${[[5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20 min']]} />` : null}
     <div class="field"><span>Ans Trinken erinnern, gerechnet ab Beginn der letzten Mahlzeit</span>
@@ -194,6 +252,7 @@ export function Settings() {
   const reminders = blocked ? 'In Android ausgeschaltet' : [s.remindSleep ? `${s.leadMin} min vor dem Schlaffenster` : '', s.feedHours ? `Trinken nach ${String(s.feedHours).replace('.', ',')} h` : ''].filter(Boolean).join(', ') || 'Aus';
   const look = [THEMES.find(([k]) => k === s.theme)?.[1], s.redAtNight ? 'nachts Rotlicht' : ''].filter(Boolean).join(', ');
   const update = updater.available;
+  const auto = native.backupState();
   return html`<main class="page settings">
     <div class="head-row big"><h1>Einstellungen</h1><button class="round" onClick=${() => go('today')} aria-label="Schließen"><${Icon} name="close" /></button></div>
 
@@ -206,9 +265,11 @@ export function Settings() {
     <${Group} title="Im Alltag" hint="Was die App von sich aus tut und wie sie aussieht">
       <${Row} icon="bell" title="Erinnerungen" now=${reminders} mark=${blocked} onClick=${open('remind')} />
       <${Row} icon="look" title="Aussehen" now=${look} onClick=${open('look')} />
+      ${native.canPinWidget() ? html`<${Row} icon="widget" title="Widget" now="Mit Tasten auf den Startbildschirm legen" more=${false} onClick=${native.pinWidget} />` : null}
     <//>
 
     <${Group} title="Eure Daten" hint="Liegen nur auf euren Geräten">
+      ${native.isAndroid ? html`<${Row} icon="clock" title="Automatisch sichern" now=${!auto.on ? 'Aus' : auto.error ? 'Hat zuletzt nicht geklappt' : auto.at ? `Täglich, zuletzt ${lower(dayName(auto.at, now))} um ${clock(auto.at)}` : 'Täglich'} mark=${auto.on && auto.error} onClick=${open('backup')} />` : null}
       <${Row} icon="save" title="Alles sichern" now="Eine Datei mit allen Kindern und Einträgen" more=${false} onClick=${() => save(`schlummr-${stamp}.json`, 'application/json', store.backup())} />
       <${Row} icon="open" title="Sicherung einlesen" now="Führt zusammen, überschreibt nichts Neueres" more=${false} onClick=${restore} />
       ${child ? html`<${Row} icon="table" title=${`Tabelle für ${child.name}`} now="CSV für Excel, Hebamme oder Kinderarzt" more=${false} onClick=${() => save(`schlummr-${child.name.replace(/[^\p{L}\d-]+/gu, '-')}-${stamp}.csv`, 'text/csv', store.csv(child.id))} />` : null}

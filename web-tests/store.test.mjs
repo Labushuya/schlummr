@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 const TOKEN = randomUUID();
@@ -67,9 +67,14 @@ test('CSV: Umlaute, Trennzeichen, keine Formeln', () => {
   const s = make();
   const c = s.saveChild({ name: 'A', birth: '2026-11-02' });
   s.add(c.id, 'solid', s.t, s.t, { food: 'Kürbis; "Mus"' }, '=1+1');
+  s.add(c.id, 'growth', s.t, s.t, { g: 5420, mm: 585 });
+  s.add(c.id, 'pump', s.t, s.t, { ml: 90, side: 'B' });
   const csv = s.csv(c.id);
   assert.ok(csv.includes('"Kürbis; ""Mus"""'));
   assert.ok(csv.includes(`"'=1+1"`));
+  assert.match(csv, /"Gemessen".*"5420";"58,5";""/);
+  assert.match(csv, /"Abgepumpt".*"90".*"Beide"/);
+  assert.equal(new Set(csv.slice(1).split('\r\n').map((l) => l.replace(/"[^"]*(?:""[^"]*)*"/g, 'x').length)).size, 1, 'gleich viele Spalten');
 });
 
 /** Echten Abgleich-Server starten. */
@@ -87,7 +92,7 @@ async function server(t, port, db = join(mkdtempSync(join(tmpdir(), 'schlummr-')
       await new Promise((r) => setTimeout(r, 100));
     }
   }
-  return { url, stop: () => new Promise((r) => { srv.on('exit', r); srv.kill(); }) };
+  return { url, db, stop: () => new Promise((r) => { srv.on('exit', r); srv.kill(); }) };
 }
 /** Abgleichen, bis beide Seiten nichts mehr zu sagen haben. */
 async function settle(...stores) {
@@ -245,4 +250,27 @@ test('Server neu aufgesetzt, verlorene Antwort und alte Apps', async (t) => {
   await settle(a, b);
   assert.equal(b.events.length, 5);
   assert.deepEqual(content(a), content(b));
+});
+
+test('Server: Einladungsseite, tägliche Sicherung, neue Eintragsarten', async (t) => {
+  const { url, db } = await server(t, 18791);
+  const page = await fetch(`${url}/verbinden`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'none'/);
+  const text = await page.text();
+  assert.match(text, /scheme=schlummr;package=io\.github\.labushuya\.schlummr/);
+  assert.ok(!text.includes(TOKEN));
+  assert.equal((await fetch(`${url}/sync`, { method: 'POST', body: '{}' })).status, 401);
+  const dir = join(dirname(db), 'backups');
+  for (let i = 0; i < 40 && !(existsSync(dir) && readdirSync(dir).some((f) => f.endsWith('.db'))); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.match(readdirSync(dir).join(), /^schlummr-\d{4}-\d\d-\d\d\.db$/);
+  const [a, b] = [make(), make()];
+  const c = a.saveChild({ name: 'Kind', birth: '2026-11-02' });
+  a.add(c.id, 'pump', a.t, a.t, { ml: 90, side: 'L' });
+  a.add(c.id, 'growth', a.t, a.t, { g: 5420, mm: 585, head: 392 });
+  await a.connect(url, TOKEN);
+  await b.connect(url, TOKEN);
+  await settle(a, b);
+  assert.equal(b.serverJoin, true);
+  assert.deepEqual(b.events.map((e) => e.type).sort(), ['growth', 'pump']);
 });

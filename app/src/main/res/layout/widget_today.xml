@@ -44,10 +44,20 @@
         android:textColor="@color/muted"
         android:textSize="14sp" />
 
+    <TextView
+        android:id="@+id/w_note"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/muted"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:layout_weight="1"
         android:orientation="horizontal">
 
@@ -56,13 +66,13 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_marginEnd="6dp"
-            android:layout_weight="1"
+            android:layout_weight="1.45"
             android:background="@drawable/widget_tile_sleep"
             android:gravity="center"
             android:maxLines="1"
             android:text="@string/sc_sleep"
             android:textColor="@color/ink"
-            android:textSize="15sp" />
+            android:textSize="14sp" />
         <TextView
             android:id="@+id/w_feed"
             android:layout_width="0dp"
@@ -74,18 +84,30 @@
             android:maxLines="1"
             android:text="@string/sc_feed"
             android:textColor="@color/ink"
-            android:textSize="15sp" />
+            android:textSize="14sp" />
         <TextView
-            android:id="@+id/w_diaper"
+            android:id="@+id/w_wet"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_tile_wet"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="@string/widget_wet"
+            android:textColor="@color/ink"
+            android:textSize="14sp" />
+        <TextView
+            android:id="@+id/w_dirty"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_marginEnd="0dp"
             android:layout_weight="1"
-            android:background="@drawable/widget_tile_diaper"
+            android:background="@drawable/widget_tile_dirty"
             android:gravity="center"
             android:maxLines="1"
-            android:text="@string/sc_diaper"
+            android:text="@string/widget_dirty"
             android:textColor="@color/ink"
-            android:textSize="15sp" />
+            android:textSize="14sp" />
     </LinearLayout>
 </LinearLayout>
