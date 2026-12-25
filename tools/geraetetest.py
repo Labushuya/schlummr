@@ -88,6 +88,14 @@ def notes():
     return sh("dumpsys notification --noredact")
 
 
+def press_action(action, kind):
+    """Löst eine Taste der laufenden Benachrichtigung aus. Eine laufende Stoppuhr hält uiautomator ab, daher direkt über den Empfänger."""
+    rec = sh(f"sqlite3 /data/data/{PKG}/databases/schlummr.db \"select id from rec where json like '%\\\"type\\\":\\\"{kind}\\\"%' order by updated desc limit 1\"").strip()
+    assert re.fullmatch(r"[0-9a-f]{24}", rec), f"Kein Eintrag vom Typ {kind}: {rec!r}"
+    sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.{action} --es id {rec}")
+    time.sleep(1.5)
+
+
 def launch():
     sh(f"am start -W -n {PKG}/.MainActivity")
     time.sleep(3)
@@ -186,18 +194,15 @@ until("Keine laufende Benachrichtigung", lambda: "Mila schläft" in notes())
 shot("schlaeft")
 
 step("„Aufgewacht“ in der Benachrichtigung")
+assert '"Aufgewacht"' in notes(), "Taste fehlt in der Benachrichtigung"
 sh("input keyevent 3")
 sh("cmd statusbar expand-notifications")
 time.sleep(2)
 shot("benachrichtigung")
-if not any(re.search("(?i)^aufgewacht$", label(n)) for n in nodes()):
-    tap("Mila schläft")  # eingeklappt: öffnet je nach Version die App oder klappt aus
-    sh("cmd statusbar expand-notifications")
-    time.sleep(1)
-tap("(?i)^aufgewacht$")
+sh("cmd statusbar collapse")
+press_action("STOP_SLEEP", "sleep")
 until("Benachrichtigung bleibt stehen", lambda: "Mila schläft" not in notes())
 until("Keine Erinnerung geplant", lambda: "reminder.1" in sh("dumpsys alarm"))
-sh("cmd statusbar collapse")
 
 step("App zeigt den neuen Stand, auch nach einem Neustart")
 launch()
@@ -219,10 +224,13 @@ tap("^Stillen")
 tap("^Links")
 until("Stilltimer fehlt", lambda: "Mila trinkt" in notes())
 shot("stillen")
-sh("input keyevent 4")
-time.sleep(1)
-tap("^Fertig$")
+assert '"Seite wechseln"' in notes() and '"Fertig"' in notes(), "Tasten fehlen in der Benachrichtigung"
+press_action("SWITCH_SIDE", "breast")
+until("Seitenwechsel kommt nicht an", lambda: "Rechts" in notes())
+press_action("FINISH_FEED", "breast")
 until("Stilltimer bleibt stehen", lambda: "Mila trinkt" not in notes())
+sh("input keyevent 4")
+find("Gestillt")
 
 step("Update mit falscher Prüfsumme wird abgelehnt")
 find("Version 0.9.0 ist da")
