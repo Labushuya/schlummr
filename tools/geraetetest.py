@@ -115,10 +115,28 @@ class Mock(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def diagnose():
+    """Beim Scheitern alles Nützliche ins Protokoll, Bilder allein helfen dort nicht."""
+    print("--- Vordergrund:", sh("dumpsys activity activities | grep -m3 -E 'ResumedActivity|mFocusedApp'", check=False).strip())
+    print("--- Elemente:", [(n.get("class", "").split(".")[-1], label(n)) for n in nodes()][:80])
+    log = adb("logcat", "-d", check=False, timeout=60).splitlines()
+    print("--- Log:")
+    print("\n".join([l for l in log if re.search(r"FATAL|AndroidRuntime|chromium|schlummr|WebView", l)][-60:]))
+
+
 def step(name):
     print("•", name, flush=True)
 
 
+def fail(kind, value, trace):
+    sys.__excepthook__(kind, value, trace)
+    try:
+        diagnose()
+    except Exception as e:  # noqa: BLE001
+        print("Diagnose nicht möglich:", e)
+
+
+sys.excepthook = fail
 threading.Thread(target=ThreadingHTTPServer(("0.0.0.0", 9100), Mock).serve_forever, daemon=True).start()
 
 step("Emulator startet")
@@ -142,6 +160,7 @@ adb("install", "-r", str(OLD))
 if api >= 33:
     sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 launch()
+find("Schlaf, Trinken und", 90)
 shot("willkommen")
 field = next(n for n in nodes() if n.get("class") == "android.widget.EditText")
 a, b, c, d = map(int, re.findall(r"\d+", field.get("bounds")))
