@@ -1,0 +1,66 @@
+package io.github.labushuya.schlummr
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EditsTest {
+    private val min = 60_000L
+
+    private fun sleep(start: Long) = JSONObject()
+        .put("id", "a").put("kind", "event").put("child", "k").put("type", "sleep")
+        .put("start", start).put("end", JSONObject.NULL).put("data", JSONObject()).put("note", "in der Trage").put("updatedAt", start)
+
+    private fun feed(vararg segments: Triple<String, Long, Long?>): JSONObject {
+        val list = JSONArray()
+        for ((side, start, end) in segments) list.put(JSONObject().put("side", side).put("start", start).put("end", end ?: JSONObject.NULL))
+        return JSONObject().put("id", "f").put("type", "breast").put("start", segments[0].second).put("end", JSONObject.NULL)
+            .put("data", JSONObject().put("segments", list)).put("updatedAt", segments[0].second)
+    }
+
+    @Test
+    fun `Schlaf beenden behaelt alle Felder und ist neuer als vorher`() {
+        val out = Edits.stopSleep(sleep(1000), 1000 + 30 * min)
+        assertEquals(1000 + 30 * min, out.getLong("end"))
+        assertEquals("in der Trage", out.getString("note"))
+        assertTrue(out.getLong("updatedAt") > 1000)
+        assertFalse(Edits.isOpen(out))
+    }
+
+    @Test
+    fun `Springt die Uhr zurueck, bleibt das Ende gueltig`() {
+        val out = Edits.stopSleep(sleep(10 * min), 5 * min)
+        assertEquals(10 * min, out.getLong("end"))
+        assertEquals(10 * min + 1, out.getLong("updatedAt"))
+    }
+
+    @Test
+    fun `Seite wechseln und nach Pause weiter`() {
+        val changed = Edits.switchSide(feed(Triple("L", 0, null)), 6 * min)
+        assertEquals("R", Edits.openSide(changed))
+        assertEquals(6 * min, Edits.elapsed(changed, 6 * min))
+        val resumed = Edits.switchSide(feed(Triple("L", 0, 4 * min)), 9 * min)
+        assertEquals("L", Edits.openSide(resumed))
+        assertEquals(5 * min, Edits.elapsed(resumed, 10 * min))
+    }
+
+    @Test
+    fun `Fertig nach einer Pause endet mit dem letzten Abschnitt`() {
+        val out = Edits.finishFeed(feed(Triple("L", 0, 4 * min), Triple("R", 4 * min, 7 * min)), 30 * min)
+        assertEquals(7 * min, out.getLong("end"))
+        assertNull(Edits.openSide(out))
+    }
+
+    @Test
+    fun `Nachtspanne geht ueber Mitternacht`() {
+        assertTrue(Edits.inBand(23 * 60, 1170, 330))
+        assertTrue(Edits.inBand(120, 1170, 330))
+        assertFalse(Edits.inBand(420, 1170, 330))
+        assertTrue(Edits.inBand(600, 540, 660))
+        assertFalse(Edits.inBand(700, 540, 660))
+    }
+}

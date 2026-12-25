@@ -1,0 +1,78 @@
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+jobs:
+  test:
+    # Läuft ohne Zugriff auf Schlüssel.
+    runs-on: ubuntu-latest
+    outputs:
+      done: ${{ steps.vorhanden.outputs.done }}
+    timeout-minutes: 30
+    env:
+      TZ: Europe/Berlin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag prüfen
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "::error::Tag muss vX.Y.Z heißen"; exit 1; }
+          v=$(sed -n 's/^appVersion=//p' gradle.properties)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag $GITHUB_REF_NAME passt nicht zu appVersion=$v"; exit 1; }
+          [ -n "$(tools/notes.sh "$v")" ] || { echo "::error::CHANGELOG.md hat keinen Abschnitt für $v"; exit 1; }
+      - name: Schon veröffentlicht?
+        id: vorhanden
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "schlummr-$GITHUB_REF_NAME.apk"; then
+            echo "::notice::$GITHUB_REF_NAME hat bereits eine signierte APK, es gibt nichts zu tun."
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
+      - run: tools/check-repo.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm test
+  release:
+    needs: test
+    if: needs.test.outputs.done != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Signierte APK bauen
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for n in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!n}" ]; then echo "::error::Secret $n fehlt. Siehe README, Abschnitt Release."; exit 1; fi
+          done
+          export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$KEYSTORE_FILE"' EXIT
+          (umask 077; printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE")
+          unset KEYSTORE_BASE64
+          ./gradlew --no-daemon testGithubReleaseUnitTest assembleGithubRelease
+          mkdir out
+          cp app/build/outputs/apk/github/release/app-github-release.apk "out/schlummr-$GITHUB_REF_NAME.apk"
+          (cd out && sha256sum "schlummr-$GITHUB_REF_NAME.apk" > "schlummr-$GITHUB_REF_NAME.apk.sha256")
+      - name: GitHub-Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools/notes.sh "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "schlummr ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"

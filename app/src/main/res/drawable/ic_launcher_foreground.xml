@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Erzeugt von docs/brand/zeichnen.mjs -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#5D5069" android:pathData="M54.0 25.0A29 29 0 1 1 53.9 25.0Q53.9 25.0 53.9 25.1L54.0 33.5Q54.0 33.5 53.9 33.5A20.5 20.5 0 1 0 54.0 33.5Q54.0 33.5 54.0 33.5L54.0 25.1Q54.0 25.0 54.0 25.0Z" />
+    <path android:fillColor="#A996E4" android:pathData="M29.4 69.4A29 29 0 0 1 30.6 36.9Q32.4 34.6 34.7 36.6L36.5 38.3Q38.8 40.3 36.9 42.7A20.5 20.5 0 0 0 36.2 64.1Q37.8 66.6 35.5 68.5L33.5 70.0Q31.1 71.9 29.4 69.4Z" />
+    <path android:fillColor="#A996E4" android:pathData="M44.0 26.8A29 29 0 0 1 61.1 25.9Q63.9 26.7 62.9 29.6L62.0 31.9Q61.0 34.7 58.1 33.9A20.5 20.5 0 0 0 47.8 34.5Q45.0 35.6 43.7 32.9L42.6 30.6Q41.3 27.9 44.0 26.8Z" />
+    <path android:fillColor="#F0B35C" android:pathData="M76.8 36.1A29 29 0 0 1 79.1 39.5Q80.5 42.2 77.8 43.4L75.5 44.4Q72.7 45.7 71.3 43.0A20.5 20.5 0 0 0 70.7 42.1Q68.7 39.8 70.9 37.7L72.7 35.9Q74.9 33.9 76.8 36.1Z" />
+    <path android:pathData="M42.5 52c3.3 4.8 7.2 7.2 11.5 7.2s8.2-2.4 11.5-7.2M46.6 56.2l-2.3 3.2M54 59.2v4M61.4 56.2l2.3 3.2" android:strokeColor="#F4F0F8" android:strokeLineCap="round" android:strokeWidth="3" />
+</vector>

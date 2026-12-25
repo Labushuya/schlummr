@@ -1,0 +1,45 @@
+# Konzept und Entscheidungen
+
+Stand: 25.12.2026
+
+## Ziel
+
+Nachts um drei mit einer Hand bedienbar. Ein Tipp hält den Moment fest, Details sind freiwillig.
+Kein Konto, keine Cloud, keine Werbung, keine Play-Dienste.
+
+## So rechnet die Prognose
+
+1. **Richtwert nach Alter** in Wochen. Bei mindestens drei Wochen zu früh Geborenen bis 24 Monate nach korrigiertem Alter.
+2. **Lernen** aus den letzten 14 Tagen: Verhältnis der echten Wachphasen zum Richtwert, gewichteter Median mit 4 Tagen Halbwertszeit.
+   Gelernt wird das Verhältnis und nicht die Minuten, damit es mit dem Alter mitwächst. Ab 3 Werten, Vertrauen `n / (n + 6)`, begrenzt auf 0,6 bis 1,6.
+   Lücken über dem 2,2-Fachen der Obergrenze gelten als vergessener Eintrag und zählen nicht.
+3. **Schlaffenster**: Aufwachen plus Wachphase, ± 12 % (mindestens 8 Minuten).
+4. **Tagesplan** bis zur Nacht. Bleibt für ein Nickerchen keine Zeit mehr, geht es früher in den Nachtschlaf.
+5. **Nachts** gibt es bewusst kein Schlaffenster und keine Erinnerung.
+
+## Startseite
+
+- **Ein Kreis, 24 Stunden, Mittag oben.** Er zeigt die letzten 15 und die nächsten 9 Stunden, zusammen genau ein Umlauf. Geometrie: `js/dial.js`.
+- Im Ring der Schlaf, gestrichelt die Vorhersage, bernsteinfarben das Schlaffenster. Außen je Eintrag ein farbiges Symbol. Liegen Einträge dicht beieinander, rücken die Symbole auseinander, ein Strich zeigt auf die echte Uhrzeit.
+- **Letzter Eintrag:** immer der zuletzt eingegebene oder geänderte. Die häufigsten Fehler sind dort mit einem Tipp behoben.
+- **Uhrzeiten** ohne Datum: gemeint ist der letzte passende Zeitpunkt, bei „Aufgewacht“ der nächste nach dem Einschlafen.
+- **Farbwelt je Kind**, damit man bei Geschwistern sofort sieht, für wen man einträgt.
+
+## Updates
+
+Die App fragt höchstens einmal am Tag `releases/latest` bei GitHub ab, ohne Zugangsschlüssel. Deshalb ist das Repo öffentlich.
+Vor der Installation prüft sie Herkunft, SHA-256, Paketname, Version und Signatur. Danach übernimmt der Paketinstaller von Android.
+
+## Entscheidungen
+
+- **Oberfläche als Web-Schicht, Android-Teile nativ in Kotlin.** Statt Jetpack Compose. Gründe: Die Oberfläche
+  ließ sich so vollständig automatisch testen, und dieselbe Logik läuft im Browser am PC. Preis: kein natives Compose-Verhalten.
+  Ein späterer Umstieg betrifft nur `js/ui`; `rhythm.js` ist reine Logik mit Tests, die sich 1:1 nach Kotlin übertragen lässt.
+- **Kein Dauerdienst.** Timer sind Startzeitpunkte in der Datenbank, die Benachrichtigung zählt selbst. Das spart Akku und übersteht Neustarts.
+- **Alles ist ein Datensatz mit `updatedAt`.** Löschen setzt nur eine Markierung. Dadurch ist der Abgleich einfach und verlustfrei.
+- **Starten beide Handys gleichzeitig einen Timer**, bleibt der frühere.
+- **Rotlicht** ist eine eigene Darstellung in nur einer Farbe. Unterschieden wird dort über Form und Helligkeit.
+
+## Bewusst nicht enthalten
+
+Einschlafgeräusche, Abpumpen, Gewicht/Größe, Medikamente, Kurse, Hintergrund-Abgleich bei geschlossener App.

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#F0ECF4</color>
+    <color name="surface">#FDFCFE</color>
+    <color name="ink">#2A2133</color>
+    <color name="muted">#655873</color>
+    <color name="sleep">#6B55AE</color>
+    <color name="tile_sleep">#CFC5EA</color>
+    <color name="tile_feed">#F2C9D8</color>
+    <color name="tile_diaper">#EBDDA4</color>
+    <color name="icon_background">#3A3145</color>
+</resources>

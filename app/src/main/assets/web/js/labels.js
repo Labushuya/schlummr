@@ -1,0 +1,29 @@
+// Gemeinsame Bezeichnungen für Oberfläche und Export.
+
+/** @type {Record<string,string>} */
+export const BOTTLE = { pre: 'Säuglingsmilch', mumi: 'Muttermilch', other: 'Anderes' };
+/** @type {Record<string,string>} */
+export const AMOUNT = { taste: 'probiert', some: 'etwas', lots: 'viel' };
+/** @type {Record<string,string>} */
+export const TEXTURE = { liquid: 'flüssig', soft: 'breiig', firm: 'fest' };
+export const SIDE = { L: 'Links', R: 'Rechts' };
+export const TYPE = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', solid: 'Brei', diaper: 'Windel', wake: 'Aufgewacht' };
+
+/** Stuhlfarben mit Anzeige-Farbton. @type {Record<string,{name:string,hex:string}>} */
+export const STOOL = {
+  yellow: { name: 'gelb', hex: '#D9A62B' },
+  ochre: { name: 'ocker', hex: '#B07A2A' },
+  green: { name: 'grün', hex: '#6B7A2E' },
+  brown: { name: 'braun', hex: '#6E4522' },
+  black: { name: 'schwarz', hex: '#1E1B16' },
+  pale: { name: 'hell, weißlich', hex: '#E9DFC6' },
+  red: { name: 'mit Blut', hex: '#A3211B' },
+};
+
+/** Hinweis zu auffälligen Farben. @param {string|undefined} color @param {number} ageDays */
+export function stoolHint(color, ageDays) {
+  if (color === 'pale') return 'Heller oder weißlicher Stuhl kann auf eine Erkrankung der Leber hinweisen. Zeigt die Windel innerhalb von 24 Stunden in der Kinderarztpraxis und vergleicht mit der Stuhlfarbkarte im gelben U-Heft.';
+  if (color === 'red') return 'Blut im Stuhl bitte noch heute ärztlich abklären. Hebt die Windel auf oder macht ein Foto.';
+  if (color === 'black' && ageDays > 5) return 'In den ersten Lebenstagen ist schwarzer Stuhl normal (Kindspech). Später kann er auf eine Blutung hinweisen: bitte noch heute ärztlich abklären.';
+  return '';
+}

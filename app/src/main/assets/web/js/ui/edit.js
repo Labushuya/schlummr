@@ -1,0 +1,126 @@
+import { html, useState } from '../../vendor/preact-htm.js';
+import { HOUR, MIN, clock, duration } from '../time.js';
+import { ageOf, sideTotals } from '../rhythm.js';
+import { AMOUNT, BOTTLE, STOOL, TEXTURE, TYPE, stoolHint } from '../labels.js';
+import { Choice, Sheet, Stepper, glyphOf, toneOf, useApp } from './common.js';
+import { Badge, Glyph } from './icons.js';
+import { TimeField } from './time-input.js';
+
+/** Was soll nachgetragen werden? */
+export function PickSheet() {
+  const { closeSheet, openSheet } = useApp();
+  const items = [['sleep', 'Schlaf', 'sleep'], ['breast', 'Stillen', 'breast'], ['bottle', 'Flasche', 'bottle'], ['solid', 'Brei', 'solid'], ['wet', 'Windel', 'diaper'], ['wake', 'Aufgewacht', 'wake']];
+  return html`<${Sheet} title="Nachtragen" onClose=${closeSheet}>
+    <div class="grid3">${items.map(([tone, label, type]) => html`<button onClick=${() => openSheet({ kind: 'new', type })}><${Badge} tone=${tone} size=${58} /><b>${label}</b></button>`)}</div>
+  <//>`;
+}
+
+/** @param {string} type @param {number} t */
+function draft(type, t) {
+  const base = { id: null, type, note: '', start: t, end: t, data: {} };
+  switch (type) {
+    case 'sleep': return { ...base, start: t - HOUR };
+    case 'breast': return { ...base, start: t - 20 * MIN, data: { segments: [{ side: 'L', start: t - 20 * MIN, end: t - 10 * MIN }, { side: 'R', start: t - 10 * MIN, end: t }] } };
+    case 'bottle': return { ...base, data: { ml: 90, what: 'pre' } };
+    case 'solid': return { ...base, data: { food: '', amount: 'some' } };
+    case 'diaper': return { ...base, data: { wet: true, dirty: false } };
+    default: return base;
+  }
+}
+
+/** Zwei große Flächen, beide dürfen an sein. @param {{data:any, onChange:(p:any)=>void}} p */
+const DiaperToggle = ({ data, onChange }) => html`<div class="toggles">
+  ${[['wet', 'Klein'], ['dirty', 'Groß']].map(([k, label]) => html`<button aria-pressed=${!!data[k]} class=${data[k] ? 'on' : ''} data-tone=${k} onClick=${() => onChange({ [k]: !data[k] })}><${Glyph} name=${k} size=${30} /><b>${label}</b></button>`)}
+</div>`;
+
+/** @param {{value?:string, onChange:(v:string|undefined)=>void}} p */
+const StoolColors = ({ value, onChange }) => html`<div class="swatches" role="radiogroup" aria-label="Farbe">
+  ${Object.entries(STOOL).map(([k, c]) => html`<button role="radio" aria-checked=${k === value} class=${k === value ? 'on' : ''} onClick=${() => onChange(k === value ? undefined : k)}>
+    <svg width="34" height="34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill=${c.hex} /></svg><span>${c.name}</span></button>`)}
+</div>`;
+
+/** Anlegen und Ändern in einem Blatt. @param {{id?:string, type?:string}} p */
+export function EditSheet({ id, type }) {
+  const { store, now, closeSheet, toast } = useApp();
+  const orig = id ? store.records.get(id) : null;
+  const [e, setE] = useState(() => orig ?? { ...draft(type ?? 'sleep', Math.floor(now / MIN) * MIN), child: store.child?.id });
+  const t0 = e.type === 'breast' ? sideTotals(e, now) : { L: 0, R: 0 };
+  const [mins, setMins] = useState({ L: Math.round(t0.L / MIN), R: Math.round(t0.R / MIN) });
+  const [touched, setTouched] = useState(false);
+  if (id && !orig) return null;
+  const data = (/** @type {any} */ p) => setE({ ...e, data: { ...e.data, ...p } });
+
+  const live = e.end == null;
+  const isSleep = e.type === 'sleep';
+  let error = '';
+  if (e.start > now + MIN) error = 'Der Beginn liegt in der Zukunft.';
+  else if (isSleep && !live) {
+    if (e.end > now + MIN) error = `${clock(e.end)} Uhr liegt noch in der Zukunft.`;
+    else if (e.end - e.start > 18 * HOUR) error = 'Das wären mehr als 18 Stunden am Stück. Stimmen Tag und Uhrzeit?';
+  }
+  if (!error && isSleep) {
+    const o = store.overlapping(e.child, e.start, e.end, e.id);
+    if (o) error = `Überschneidet sich mit dem Schlaf von ${clock(o.start)} bis ${o.end ? clock(o.end) : 'jetzt'}.`;
+  }
+  if (!error && e.type === 'breast' && !live && mins.L + mins.R <= 0) error = 'Bitte mindestens eine Minute angeben.';
+
+  const setStart = (/** @type {number} */ start) => {
+    if (!isSleep || live) return setE({ ...e, start });
+    // Ende bleibt dieselbe Uhrzeit, aber immer nach dem Beginn
+    let end = e.end;
+    while (end <= start) end += 24 * HOUR;
+    while (end - 24 * HOUR > start) end -= 24 * HOUR;
+    return setE({ ...e, start, end });
+  };
+  const save = () => {
+    const rec = { ...e, note: (e.note ?? '').trim() };
+    if (!isSleep && rec.type !== 'breast') rec.end = rec.start;
+    if (rec.type === 'breast' && !live && (touched || rec.start !== orig?.start)) {
+      const first = rec.data.segments[0]?.side ?? 'L';
+      let t = rec.start;
+      const segs = [];
+      for (const side of first === 'L' ? ['L', 'R'] : ['R', 'L']) {
+        const m = mins[/** @type {'L'|'R'} */ (side)] * MIN;
+        if (m > 0) segs.push({ side, start: t, end: t + m });
+        t += m;
+      }
+      rec.data = { ...rec.data, segments: segs };
+      rec.end = t;
+    }
+    if (id) store.update(id, { start: rec.start, end: rec.end, data: rec.data, note: rec.note });
+    else store.add(rec.child, rec.type, rec.start, rec.end, rec.data, rec.note);
+    closeSheet();
+  };
+  const remove = () => {
+    if (!id) return;
+    store.remove(id);
+    closeSheet();
+    toast({ text: 'Eintrag gelöscht', actions: [{ label: 'Rückgängig', run: () => store.update(id, { deleted: false }) }] });
+  };
+  const name = TYPE[/** @type {'sleep'} */ (e.type)];
+  const tone = toneOf(e);
+  const hint = e.type === 'diaper' && e.data.dirty && store.child ? stoolHint(e.data.color, ageOf(store.child, now).days) : '';
+
+  return html`<${Sheet} title=${id ? `${name} ändern` : `${name} nachtragen`} tone=${glyphOf(tone)} onClose=${closeSheet}>
+    ${e.type === 'diaper' ? html`<${DiaperToggle} data=${e.data} onChange=${data} />` : null}
+    <${TimeField} label=${isSleep ? 'Eingeschlafen' : e.type === 'breast' ? 'Beginn' : 'Uhrzeit'} value=${e.start} now=${now} onChange=${setStart} />
+    ${isSleep ? live
+      ? html`<p class="quiet">Schläft noch, bisher ${duration(now - e.start)}.</p>`
+      : html`<${TimeField} label="Aufgewacht" value=${e.end} now=${now} after=${e.start} onChange=${(/** @type {number} */ end) => setE({ ...e, end })} />
+          ${error ? null : html`<p class="big-info">${duration(e.end - e.start)} Schlaf</p>`}` : null}
+    ${e.type === 'breast' && !live ? html`<div class="two">
+        ${/** @type {const} */ (['L', 'R']).map((s) => html`<div><span class="label">${s === 'L' ? 'Links' : 'Rechts'}</span><${Stepper} label=${s === 'L' ? 'Links' : 'Rechts'} value=${mins[s]} step=${1} min=${0} max=${90} unit="min" onChange=${(/** @type {number} */ v) => { setTouched(true); setMins({ ...mins, [s]: v }); }} /></div>`)}
+      </div>` : null}
+    ${e.type === 'bottle' ? html`<${Stepper} label="Menge" value=${e.data.ml} step=${10} min=${5} max=${400} unit="ml" onChange=${(/** @type {number} */ ml) => data({ ml })} />
+      <${Choice} label="Inhalt" value=${e.data.what} onChange=${(/** @type {string} */ what) => data({ what })} options=${Object.entries(BOTTLE)} />` : null}
+    ${e.type === 'solid' ? html`<label class="field"><span>Was gab es?</span><input type="text" value=${e.data.food} maxlength="80" onInput=${(/** @type {any} */ x) => data({ food: x.target.value })} /></label>
+      <${Choice} label="Menge" value=${e.data.amount} onChange=${(/** @type {string} */ amount) => data({ amount })} options=${Object.entries(AMOUNT)} />` : null}
+    ${e.type === 'diaper' && e.data.dirty ? html`<${StoolColors} value=${e.data.color} onChange=${(/** @type {any} */ color) => data({ color })} />
+      ${hint ? html`<p class="note" role="alert">${hint}</p>` : null}
+      <${Choice} label="Beschaffenheit" value=${e.data.texture} onChange=${(/** @type {string} */ texture) => data({ texture })} options=${Object.entries(TEXTURE)} />` : null}
+    <label class="field"><span>Notiz</span><input type="text" value=${e.note ?? ''} maxlength="300" onInput=${(/** @type {any} */ x) => setE({ ...e, note: x.target.value })} /></label>
+    ${error ? html`<p class="note" role="alert">${error}</p>` : null}
+    <button class="primary" data-tone=${tone === 'both' || tone === 'dry' ? 'wet' : tone} disabled=${!!error} onClick=${save}>Speichern</button>
+    ${id ? html`<button class="link center-self" onClick=${remove}>Eintrag löschen</button>` : null}
+  <//>`;
+}

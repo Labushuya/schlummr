@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur in der GitHub-Variante: Die App holt ihre Updates selbst. Im Play Store ist das nicht erlaubt und nicht nötig. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Nach dem ersten Update aus der App heraus darf Android weitere ohne zusätzliche Rückfrage einspielen. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <application>
+        <receiver android:name=".InstallReceiver" android:exported="false" />
+    </application>
+</manifest>

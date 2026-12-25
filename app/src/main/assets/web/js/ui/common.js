@@ -1,0 +1,105 @@
+import { html, createContext, useContext, useEffect, useRef, useState } from '../../vendor/preact-htm.js';
+import { clock, duration, MIN } from '../time.js';
+import { AMOUNT, BOTTLE, STOOL, TEXTURE } from '../labels.js';
+import { sideTotals } from '../rhythm.js';
+import { Badge, Icon } from './icons.js';
+
+/** @type {any} */
+export const Ctx = createContext(null);
+/** @returns {{store: import('../store.js').Store, now:number, status:any, openSheet:(s:any)=>void, closeSheet:()=>void, go:(tab:string)=>void, toast:(t:any)=>void, updater:any}} */
+export const useApp = () => useContext(Ctx);
+
+/** Blatt von unten. @param {any} p */
+export function Sheet({ title, tone = null, children, onClose }) {
+  const ref = useRef(/** @type {any} */ (null));
+  useEffect(() => {
+    const prev = document.activeElement;
+    ref.current?.focus();
+    return () => /** @type {any} */ (prev)?.focus?.();
+  }, []);
+  return html`<div class="scrim" onClick=${(/** @type {any} */ e) => e.target === e.currentTarget && onClose()}>
+    <section class="sheet" role="dialog" aria-modal="true" aria-label=${title} tabindex="-1" ref=${ref}
+      onKeyDown=${(/** @type {any} */ e) => e.key === 'Escape' && onClose()}>
+      <header class="sheet-head">${tone ? html`<${Badge} tone=${tone} size=${38} />` : null}<h2>${title}</h2><button class="round" onClick=${onClose} aria-label="Schließen"><${Icon} name="close" /></button></header>
+      <div class="sheet-body">${children}</div>
+    </section>
+  </div>`;
+}
+
+/** Auswahl nebeneinander. @param {{options:[any,any][], value:any, onChange:(v:any)=>void, label:string}} p */
+export const Choice = ({ options, value, onChange, label }) => html`<div class="choice" role="radiogroup" aria-label=${label}>
+  ${options.map(([v, text]) => html`<button role="radio" aria-checked=${v === value} class=${v === value ? 'on' : ''} onClick=${() => onChange(v)}>${text}</button>`)}
+</div>`;
+
+/** Zahl mit großen Plus-/Minus-Tasten. @param {{value:number, step:number, min:number, max:number, unit:string, onChange:(v:number)=>void, label:string}} p */
+export function Stepper({ value, step, min, max, unit, onChange, label }) {
+  const set = (/** @type {number} */ v) => onChange(Math.min(max, Math.max(min, v)));
+  return html`<div class="stepper" role="group" aria-label=${label}>
+    <button onClick=${() => set(value - step)} aria-label=${`${step} ${unit} weniger`}>−</button>
+    <output><b>${value}</b> ${unit}</output>
+    <button onClick=${() => set(value + step)} aria-label=${`${step} ${unit} mehr`}>+</button>
+  </div>`;
+}
+
+/** Schalter. @param {{on:boolean, onChange:(v:boolean)=>void, label:string, hint?:string}} p */
+export const Switch = ({ on, onChange, label, hint }) => html`<label class="switch">
+  <span>${label}${hint ? html`<small>${hint}</small>` : null}</span>
+  <input type="checkbox" role="switch" checked=${on} onChange=${(/** @type {any} */ e) => onChange(e.target.checked)} />
+</label>`;
+
+/** Farbe und Zeichen eines Eintrags, überall gleich. @param {import('../rhythm.js').Event} e */
+export function toneOf(e) {
+  if (e.type === 'diaper') return e.data.wet && e.data.dirty ? 'both' : e.data.dirty ? 'dirty' : e.data.wet ? 'wet' : 'dry';
+  return e.type;
+}
+/** @param {string} tone */
+export const glyphOf = (tone) => (tone === 'both' ? 'dirty' : tone);
+
+/** Einheitliche Beschreibung eines Eintrags. @param {import('../rhythm.js').Event} e @param {number} now */
+export function describe(e, now) {
+  const tone = toneOf(e);
+  const base = { tone, glyph: glyphOf(tone), when: clock(e.start), detail: '' };
+  switch (e.type) {
+    case 'sleep':
+      return { ...base, title: e.end == null ? 'Schläft' : `Schlaf, ${duration(e.end - e.start)}`, when: e.end == null ? `seit ${clock(e.start)}` : `${clock(e.start)} bis ${clock(e.end)}` };
+    case 'breast': {
+      const t = sideTotals(e, now);
+      const parts = [];
+      if (t.L >= 30_000) parts.push(`links ${Math.max(1, Math.round(t.L / MIN))} min`);
+      if (t.R >= 30_000) parts.push(`rechts ${Math.max(1, Math.round(t.R / MIN))} min`);
+      return { ...base, title: 'Gestillt', detail: parts.join(', ') };
+    }
+    case 'bottle':
+      return { ...base, title: `Flasche, ${e.data.ml} ml`, detail: BOTTLE[e.data.what] ?? '' };
+    case 'solid':
+      return { ...base, title: e.data.food ? `Brei, ${e.data.food}` : 'Brei', detail: AMOUNT[e.data.amount] ?? '' };
+    case 'diaper':
+      return { ...base, title: { both: 'Windel klein und groß', dirty: 'Windel groß', wet: 'Windel klein', dry: 'Windel trocken' }[/** @type {'wet'} */ (tone)], detail: [e.data.color && STOOL[e.data.color]?.name, e.data.texture && TEXTURE[e.data.texture]].filter(Boolean).join(', ') };
+    default:
+      return { ...base, title: 'Aufgewacht' };
+  }
+}
+
+/** @param {{e:import('../rhythm.js').Event, ago?:boolean}} p */
+export function EventRow({ e, ago = false }) {
+  const { now, openSheet } = useApp();
+  const d = describe(e, now);
+  return html`<li><button class="event" onClick=${() => openSheet({ kind: 'edit', id: e.id })}>
+    <${Badge} tone=${d.tone} name=${d.glyph} />
+    <span class="event-text"><span>${d.title}</span>${d.detail || e.note ? html`<small>${[d.detail, e.note].filter(Boolean).join('. ')}</small>` : null}</span>
+    <span class="event-when">${d.when}${ago && now - e.start < 86_400_000 ? html`<small>${now - (e.end ?? e.start) < MIN ? 'gerade' : `vor ${duration(now - (e.end ?? e.start))}`}</small>` : null}</span>
+  </button></li>`;
+}
+
+/** Breite eines Elements beobachten. @returns {[any, number]} */
+export function useWidth() {
+  const ref = useRef(/** @type {any} */ (null));
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    if (!ref.current) return;
+    const o = new ResizeObserver(([x]) => setW(Math.round(x.contentRect.width)));
+    o.observe(ref.current);
+    return () => o.disconnect();
+  }, []);
+  return [ref, w];
+}

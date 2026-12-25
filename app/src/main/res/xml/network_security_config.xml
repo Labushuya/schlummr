@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HTTP ist erlaubt, weil der Abgleich-Server im eigenen WLAN meist kein Zertifikat hat. Andere Verbindungen baut die App nicht auf. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

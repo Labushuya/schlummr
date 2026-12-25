@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Einschalten: git config core.hooksPath .githooks
+set -euo pipefail
+"$(git rev-parse --show-toplevel)/tools/check-repo.sh" --staged
+if command -v gitleaks >/dev/null; then
+  gitleaks git --staged --redact --no-banner --log-level warn .
+fi

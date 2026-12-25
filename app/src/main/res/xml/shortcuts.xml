@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:enabled="true" android:icon="@drawable/ic_sc_sleep" android:shortcutId="sleep" android:shortcutLongLabel="@string/sc_sleep_long" android:shortcutShortLabel="@string/sc_sleep">
+        <intent android:action="io.github.labushuya.schlummr.SHORTCUT" android:targetClass="io.github.labushuya.schlummr.MainActivity" android:targetPackage="io.github.labushuya.schlummr">
+            <extra android:name="what" android:value="sleep" />
+        </intent>
+    </shortcut>
+    <shortcut android:enabled="true" android:icon="@drawable/ic_sc_feed" android:shortcutId="feed" android:shortcutLongLabel="@string/sc_feed" android:shortcutShortLabel="@string/sc_feed">
+        <intent android:action="io.github.labushuya.schlummr.SHORTCUT" android:targetClass="io.github.labushuya.schlummr.MainActivity" android:targetPackage="io.github.labushuya.schlummr">
+            <extra android:name="what" android:value="feed" />
+        </intent>
+    </shortcut>
+    <shortcut android:enabled="true" android:icon="@drawable/ic_sc_diaper" android:shortcutId="diaper" android:shortcutLongLabel="@string/sc_diaper" android:shortcutShortLabel="@string/sc_diaper">
+        <intent android:action="io.github.labushuya.schlummr.SHORTCUT" android:targetClass="io.github.labushuya.schlummr.MainActivity" android:targetPackage="io.github.labushuya.schlummr">
+            <extra android:name="what" android:value="diaper" />
+        </intent>
+    </shortcut>
+</shortcuts>

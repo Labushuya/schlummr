@@ -1,0 +1,14 @@
+services:
+  schlummr-sync:
+    build: .
+    container_name: schlummr-sync
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      # In einer .env-Datei daneben: SCHLUMMR_TOKEN=<openssl rand -hex 16>
+      SCHLUMMR_TOKEN: ${SCHLUMMR_TOKEN:?SCHLUMMR_TOKEN in .env setzen}
+    volumes:
+      - schlummr-data:/data
+volumes:
+  schlummr-data:

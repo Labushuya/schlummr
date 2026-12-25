@@ -1,0 +1,49 @@
+import { html } from '../../vendor/preact-htm.js';
+
+// Eigene Zeichnungen. Zwei Sorten: Linien für die Bedienung, gefüllte Formen für Einträge.
+
+/** @type {Record<string, any>} */
+const LINE = {
+  sleep: html`<path d="M3 9.6c2.6 3.8 5.6 5.7 9 5.7s6.4-1.9 9-5.7M6.2 13l-1.9 2.5M12 15.3v3.1M17.8 13l1.9 2.5"/>`,
+  wake: html`<path d="M3 12.5c2.6-3.8 5.6-5.7 9-5.7s6.4 1.9 9 5.7c-2.6 3.6-5.6 5.4-9 5.4s-6.4-1.8-9-5.4Z"/><circle cx="12" cy="12.4" r="2.6"/>`,
+  today: html`<circle cx="12" cy="12" r="8.2"/><path d="M12 3.8a8.2 8.2 0 0 1 8.2 8.2" stroke-width="4"/>`,
+  history: html`<path d="M8.5 6.5H20M8.5 12H20M8.5 17.5H20"/><path d="M4 6.5h.01M4 12h.01M4 17.5h.01" stroke-width="3"/>`,
+  rhythm: html`<path d="M3 15.5c2.2 0 2.8-7 5-7s2.8 7 5 7 2.8-7 5-7c1.3 0 2 2.3 3 4.2"/>`,
+  stats: html`<path d="M5.5 19v-6M12 19V5M18.5 19v-9"/>`,
+  gear: html`<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`,
+  lamp: html`<path d="M8.8 15.6C7 14.5 6 12.7 6 10.6a6 6 0 0 1 12 0c0 2.1-1 3.9-2.8 5v1.9H8.8v-1.9ZM10 20.4h4"/>`,
+  plus: html`<path d="M12 5v14M5 12h14"/>`,
+  back: html`<path d="M14.5 5.5 8 12l6.5 6.5"/>`,
+  next: html`<path d="M9.5 5.5 16 12l-6.5 6.5"/>`,
+  down: html`<path d="M6 9.5 12 15l6-5.5"/>`,
+  close: html`<path d="m6 6 12 12M18 6 6 18"/>`,
+  check: html`<path d="m5 12.5 4.5 4.5L19 7.5"/>`,
+  edit: html`<path d="M4.5 19.5 5.6 15 15.8 4.8a1.6 1.6 0 0 1 2.3 0l1.1 1.1a1.6 1.6 0 0 1 0 2.3L9 18.4l-4.5 1.1ZM14 6.6l3.4 3.4"/>`,
+  trash: html`<path d="M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7M10.3 10.5v5.5M13.7 10.5v5.5"/>`,
+  swap: html`<path d="M4 8.5h14l-3.5-3.5M20 15.5H6l3.5 3.5"/>`,
+  update: html`<path d="M12 4v11M7.5 10.8 12 15.3l4.5-4.5M5 19.5h14"/>`,
+};
+
+/** @type {Record<string, any>} */
+const SOLID = {
+  sleep: html`<path d="M3 9.6c2.6 3.8 5.6 5.7 9 5.7s6.4-1.9 9-5.7M6.2 13l-1.9 2.5M12 15.3v3.1M17.8 13l1.9 2.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>`,
+  wake: html`<path d="M12 6c4 0 7.2 2.2 9.6 6.2C19.2 16.2 16 18.4 12 18.4s-7.2-2.2-9.6-6.2C4.8 8.2 8 6 12 6Zm0 2.9a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z" fill-rule="evenodd"/>`,
+  breast: html`<circle cx="8.6" cy="4.9" r="3.3"/><path d="M8.3 9.200c3 0 4.7 1.6 5.5 4.100l-3.4 1.500c-.5-.9-1-1.3-1.7-1.300v3.600h9.500a2.2 2.2 0 0 1 0 4.500H5.200c-1.3 0-2.2-.9-2.2-2.200v-5c0-3.3 2-5.2 5.3-5.200Z"/><circle cx="17.2" cy="12.2" r="3"/>`,
+  bottle: html`<path d="M10.3 2.6c.4-.7 1-1.1 1.7-1.1s1.3.4 1.7 1.1l.5 2.2H9.8l.5-2.2ZM8.3 5.9h7.4v2.3H8.3zM8.7 9.3h6.6c1.4 1.1 2.1 2.4 2.1 4v6.2a2.8 2.8 0 0 1-2.8 2.8H9.4a2.8 2.8 0 0 1-2.8-2.8v-6.2c0-1.6.7-2.9 2.1-4Zm3.7 3.7v1.5h2.8V13h-2.8Zm0 3.4v1.5h2.8v-1.5h-2.8Z" fill-rule="evenodd"/>`,
+  solid: html`<path d="M2.8 11.2h18.4c0 4.3-2.5 7.5-6.2 8.6v1.4H9v-1.4c-3.7-1.1-6.2-4.3-6.2-8.6ZM13.3 9.7l4.5-6.3a1.3 1.3 0 0 1 2.1 1.5l-3.4 4.8h-3.2Z"/>`,
+  wet: html`<path d="M9.3 3.2c3 3.8 4.7 6.7 4.7 9.2a4.7 4.7 0 0 1-9.4 0c0-2.5 1.7-5.4 4.7-9.2ZM17.2 12.2c1.9 2.4 2.9 4.2 2.9 5.8a2.9 2.9 0 0 1-5.8 0c0-1.6 1-3.4 2.9-5.8Z"/>`,
+  dirty: html`<path d="M12.9 2.8c.5 2.1-.9 3-2.4 3.8-1.3.7-1.7 1.9-1.2 3h6.2c.9-2.8-.3-5.4-2.6-6.8ZM8.3 10.7c-1.9.2-3 1.9-2.3 3.9h12c.7-2-.4-3.7-2.3-3.9H8.3ZM5.3 15.7c-1.8.3-2.9 1.6-2.7 3.2.2 1.5 1.5 2.4 3.4 2.4h12c1.9 0 3.2-.9 3.4-2.4.2-1.6-.9-2.9-2.7-3.2H5.3Z"/>`,
+  dry: html`<path d="M3 6.5h18v4c-4.2.4-6.4 3-6.8 7.5H9.8c-.4-4.5-2.6-7.1-6.8-7.5v-4Z"/>`,
+};
+
+/** Linien-Symbol. @param {{name:string, size?:number}} p */
+export const Icon = ({ name, size = 24 }) => html`<svg class="icon" width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LINE[name]}</svg>`;
+
+/** Gefülltes Symbol für Einträge. @param {{name:string, size?:number}} p */
+export const Glyph = ({ name, size = 24 }) => html`<svg class="icon" width=${size} height=${size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${SOLID[name]}</svg>`;
+
+/** Form ohne Rahmen, zum Einsetzen in den Tageskreis. @param {string} name */
+export const glyphShape = (name) => SOLID[name];
+
+/** Farbiger Kreis mit Symbol: überall dasselbe Zeichen für dieselbe Art Eintrag. @param {{tone:string, name?:string, size?:number, outline?:boolean}} p */
+export const Badge = ({ tone, name = tone, size = 42, outline = false }) => html`<span class=${`badge ${outline ? 'outline' : ''}`} data-tone=${tone} data-size=${size}><${Glyph} name=${name} size=${Math.round(size * 0.58)} /></span>`;

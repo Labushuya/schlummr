@@ -1,0 +1,41 @@
+# Gradle / Android Studio
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+captures/
+.DS_Store
+
+# Werkzeuge
+node_modules/
+__pycache__/
+*.log
+
+# Geheimes: gehört nie ins Repository. tools/check-repo.sh prüft das zusätzlich.
+signing/
+schlummr-signatur*/
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+passwort*.txt
+.env
+.env.*
+!.env.example
+
+# Persönliche Daten: Sicherungen und Tabellen aus der App, Datenbank des Abgleich-Servers
+schlummr-*.json
+*.csv
+*.db
+*.db-*
+
+# Fertige Pakete und fremde Apps
+*.apk
+*.aab
+*.xapk
+*.zip

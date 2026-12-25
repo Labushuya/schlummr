@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">schlummr</string>
+    <string name="channel_timer">Laufende Timer</string>
+    <string name="channel_reminder">Erinnerungen</string>
+    <string name="action_awake">Aufgewacht</string>
+    <string name="action_switch">Seite wechseln</string>
+    <string name="action_continue">Weiter</string>
+    <string name="action_done">Fertig</string>
+    <string name="side_left">Links</string>
+    <string name="side_right">Rechts</string>
+    <string name="sc_sleep">Schlaf</string>
+    <string name="sc_sleep_long">Schlaf starten oder beenden</string>
+    <string name="sc_feed">Trinken</string>
+    <string name="sc_diaper">Wickeln</string>
+    <string name="widget_name">Heute</string>
+    <string name="widget_description">Wach- oder Schlafzeit und die drei wichtigsten Tasten</string>
+    <string name="widget_open">Tippen zum Öffnen</string>
+    <string name="widget_awake">Wach</string>
+    <string name="updated_title">schlummr %1$s ist installiert</string>
+    <string name="updated_text">Tippen zum Öffnen</string>
+</resources>
