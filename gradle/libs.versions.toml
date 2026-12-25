@@ -2,7 +2,7 @@
 agp = "8.13.0"
 kotlin = "2.2.20"
 junit = "4.13.2"
-json = "20240303"
+json = "20261213"
 
 [libraries]
 junit = { module = "junit:junit", version.ref = "junit" }
