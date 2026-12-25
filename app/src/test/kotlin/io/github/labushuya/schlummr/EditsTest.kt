@@ -42,7 +42,7 @@ class EditsTest {
     fun `Neuer Eintrag aus dem Widget hat dieselben Felder wie in der App`() {
         val sleep = Edits.create("ab", "k", "sleep", 5 * min, JSONObject(), "handy")
         assertTrue(Edits.isOpen(sleep))
-        assertEquals(setOf("id", "kind", "child", "type", "start", "end", "data", "note", "by", "updatedAt"), sleep.keySet())
+        assertEquals(setOf("id", "kind", "child", "type", "start", "end", "data", "note", "by", "updatedAt"), sleep.keys().asSequence().toSet())
         val diaper = Edits.create("cd", "k", "diaper", 5 * min, JSONObject().put("wet", true).put("dirty", false), "handy")
         assertEquals(5 * min, diaper.getLong("end"))
         assertEquals("handy", diaper.getString("by"))

@@ -35,7 +35,7 @@ object AutoBackup {
     fun off(context: Context) {
         val db = Db.get(context)
         val old = db.text("backupDir")
-        if (old.isNotEmpty()) runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(old), ACCESS) }
+        if (old.isNotEmpty()) quietly { context.contentResolver.releasePersistableUriPermission(Uri.parse(old), ACCESS) }
         for ((k, v) in listOf("backupDir" to "\"\"", "backupName" to "\"\"", "backupAt" to "0", "backupError" to "false")) db.setKv(k, v)
     }
 
@@ -75,7 +75,16 @@ object AutoBackup {
         (resolver.openOutputStream(target, "wt") ?: throw IOException("open")).use { it.write(text.toByteArray()) }
         // Der Name beginnt mit dem Datum, also stehen die ältesten vorn.
         for ((_, id) in files.entries.filter { it.key != name }.dropLast(KEEP - 1)) {
-            runCatching { DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, id)) }
+            quietly { DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, id)) }
+        }
+    }
+
+    /** Aufräumen darf scheitern, etwa weil der Ordner schon weg ist. */
+    private inline fun quietly(work: () -> Unit) {
+        try {
+            work()
+        } catch (_: Exception) {
+            // egal
         }
     }
 

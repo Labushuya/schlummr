@@ -287,13 +287,25 @@ kid = next(x["id"] for x in peer() if x["kind"] == "child")
 step("Abgleich bei beendeter App: Schlaf vom anderen Handy erscheint als Timer")
 sh("input keyevent 3")
 time.sleep(2)
-sh(f"am kill {PKG}")
-until("App läuft noch", lambda: not sh(f"pidof {PKG}", check=False).strip(), 15)
+jobs = sh("dumpsys jobscheduler")
+planned = re.findall(rf"JOB #\S+/(\d+):[^\n]*{re.escape(PKG)}", jobs)
+print("   geplante Aufgaben:", sorted(set(planned)))
+
+
+def ended():
+    """Wie Android bei wenig Speicher: Prozess weg, geplante Aufgaben bleiben (anders als bei force-stop)."""
+    sh(f"kill -9 $(pidof {PKG})", check=False)
+    time.sleep(1.5)
+    return not sh(f"pidof {PKG}", check=False).strip()
+
+
+until("App läuft noch", ended, 25)
 assert "Mila schläft" not in notes()
 t = int(sh("date +%s%3N")) - 5 * 60_000
 peer([{"id": "f" * 24, "kind": "event", "child": kid, "type": "sleep", "start": t, "end": None, "data": {}, "note": "", "by": "zwei", "updatedAt": t}])
-assert "JOB #" in sh(f"dumpsys jobscheduler {PKG}"), "Keine Hintergrundaufgabe geplant"
-print("  ", sh(f"cmd jobscheduler run -f {PKG} 1").strip())
+ran = sh(f"cmd jobscheduler run -f {PKG} 1", check=False).strip()
+print("  ", ran)
+assert "Running job" in ran, f"Keine Hintergrundaufgabe geplant: {[l for l in jobs.splitlines() if PKG in l][:12]}"
 until("Der Schlaf vom anderen Handy fehlt", lambda: "Mila schläft" in notes(), 90)
 shot("schlaf-vom-anderen-handy")
 
