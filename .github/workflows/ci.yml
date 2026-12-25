@@ -44,6 +44,12 @@ jobs:
           node-version: 22
       - name: Tests der Oberfläche und des Abgleichs
         run: npm test
+      - name: Abgleich-Server im Container
+        run: |
+          docker build -q -t schlummr-sync sync-server
+          docker run -d --name sync -p 18787:8787 -e SCHLUMMR_TOKEN="$(openssl rand -hex 16)" schlummr-sync
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:18787/health && ok=1 && break; sleep 1; done
+          docker logs sync; docker rm -f sync; [ "$ok" = 1 ]
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin

@@ -1,4 +1,4 @@
-FROM python:3.13-alpine
+FROM python:3.15-alpine
 RUN adduser -D -u 10001 schlummr && mkdir /data && chown schlummr /data
 COPY server.py /server.py
 USER schlummr
