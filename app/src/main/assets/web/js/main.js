@@ -15,7 +15,7 @@ import { History } from './ui/history.js';
 import { RhythmView } from './ui/rhythm-view.js';
 import { Stats } from './ui/stats.js';
 import { BackupSheet, ChildFields, ChildSheet, ChildrenSheet, LookSheet, RemindSheet, Settings, SyncSheet, childError } from './ui/settings.js';
-import { AppSheet, NewsSheet, changesSince } from './ui/update.js';
+import { AppSheet, NewsSheet, UpdateCard, changesSince } from './ui/update.js';
 
 // Für Tests und Bildschirmfotos lässt sich die Uhr verstellen.
 /** @type {any} */ const w = globalThis;
@@ -32,12 +32,14 @@ const updater = new UpdateService(store, () => rerender());
 const TABS = [['today', 'Heute'], ['history', 'Verlauf'], ['rhythm', 'Rhythmus'], ['stats', 'Auswertung']];
 
 function Welcome() {
-  const { openSheet } = useApp();
+  const { openSheet, go, updater } = useApp();
   const [v, setV] = useState({ name: '', birth: toIsoDate(clockNow()), palette: 'violett' });
   useLayoutEffect(() => { document.documentElement.dataset.palette = v.palette; }, [v.palette]);
   const error = childError(v);
   return html`<main class="page welcome">
+    <div class="welcome-top"><button class=${`round ${updater.available ? 'news' : ''}`} onClick=${() => go('settings')} aria-label=${updater.available ? 'Einstellungen, Update verfügbar' : 'Einstellungen'}><${Icon} name="gear" /></button></div>
     <svg class="welcome-ring" viewBox="0 0 360 200" aria-hidden="true"><g><circle class="track" cx="180" cy="180" r="129" stroke-width="26" />${[[-1.35, 0.5], [-0.55, 0.34], [0.3, 0.42], [1.05, 0.9]].map(([a, s]) => html`<path class="arc" d=${sector(a, s, R0, R1)} />`)}</g></svg>
+    <${UpdateCard} />
     <h1>Schlaf, Trinken und Windeln an einem Ort</h1>
     <p>Aus Alter und Einträgen schätzt schlummr, wann euer Kind wieder müde wird. Alles bleibt auf diesem Handy.</p>
     <${ChildFields} value=${v} onChange=${setV} />
@@ -134,12 +136,15 @@ function App() {
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
     native.setBars(theme !== 'light', bg);
   }, [theme, palette]);
+  useLayoutEffect(() => { document.documentElement.style.setProperty('--fit', String(1 / native.textScale())); });
   useLayoutEffect(() => { document.querySelector('.scroll')?.scrollTo(0, 0); }, [tab]);
 
   const ctx = { store, now, status, openSheet: setSheet, closeSheet: () => setSheet(null), go: setTab, toast: (/** @type {any} */ t) => setToast({ ...t, key: Math.random() }), updater };
   const S = sheet && { breast: BreastSheet, bottle: BottleSheet, solid: SolidSheet, edit: EditSheet, new: EditSheet, pick: PickSheet, children: ChildrenSheet, child: ChildSheet, sync: SyncSheet, backup: BackupSheet, remind: RemindSheet, look: LookSheet, app: AppSheet, news: NewsSheet }[/** @type {'edit'} */ (sheet.kind)];
   const open = S ? html`<${S} key=${`${sheet.kind}${sheet.id ?? ''}${sheet.type ?? ''}${sheet.invite?.token ?? ''}`} ...${sheet} />` : null;
-  if (!child) return html`<${Ctx.Provider} value=${ctx}><div class="scroll"><${Welcome} /></div>${open}<//>`;
+  // Noch kein Kind: Startseite, die Einstellungen sind trotzdem erreichbar
+  if (!child) return html`<${Ctx.Provider} value=${ctx}><div class="scroll alone">${tab === 'settings' ? html`<${Settings} />` : html`<${Welcome} />`}</div>
+    ${toast ? html`<footer class="foot bare"><${Toast} key=${toast.key} toast=${toast} close=${() => setToast(null)} /></footer>` : null}${open}<//>`;
 
   const views = { today: Today, history: History, rhythm: RhythmView, stats: Stats, settings: Settings };
   const View = /** @type {any} */ (views)[tab];

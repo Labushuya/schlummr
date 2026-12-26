@@ -46,6 +46,7 @@ class MainActivity : Activity() {
         root.setBackgroundColor(getColor(R.color.background))
         web.overScrollMode = View.OVER_SCROLL_NEVER
         AssetClient.harden(web)
+        web.settings.textZoom = AssetClient.textZoom(resources.configuration)
         web.webChromeClient = WebChromeClient()
         web.webViewClient = UiClient()
         web.addJavascriptInterface(bridge, "SchlummrNative")
@@ -149,6 +150,7 @@ class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        web.settings.textZoom = AssetClient.textZoom(newConfig)
         if (uiReady) js("window.__schlummr.onSystemDark(${isDark(newConfig)})")
     }
 

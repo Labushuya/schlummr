@@ -24,7 +24,7 @@ export function BreastSheet() {
       ${/** @type {const} */ (['L', 'R']).map((side) => html`<button class=${`side ${open?.side === side ? 'running' : ''} ${!feed && next === side ? 'next' : ''}`} onClick=${() => tap(side)}>
         <span>${SIDE[side]}</span>
         <b>${feed || t[side] ? stopwatch(t[side]) : html`<${Glyph} name="breast" size=${36} />`}</b>
-        <small>${open?.side === side ? 'läuft, tippen für Pause' : feed ? (t[side] ? 'weiter' : 'Seite wechseln') : next === side ? 'jetzt dran' : 'starten'}</small>
+        <small>${open?.side === side ? 'tippen für Pause' : feed ? (t[side] ? 'weiter' : 'Seite wechseln') : next === side ? 'jetzt dran' : 'starten'}</small>
       </button>`)}
     </div>
     ${feed ? html`<p class="quiet center">Begonnen um ${clock(feed.start)}${open ? '' : ', Pause'}</p>

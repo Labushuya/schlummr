@@ -29,7 +29,7 @@ export function History() {
     ${shown.length === 0 ? html`<p class="quiet empty">In diesem Zeitraum ist nichts eingetragen. Vergessenes lässt sich oben nachtragen.</p>` : null}
     ${shown.map(([d, es]) => {
       const s = dayStats(child, store.events, d, now, status.model);
-      return html`<section key=${d}><div class="head-row"><h2>${dayName(d, now)}</h2><span class="quiet small">${duration(s.sleepDay + s.sleepNight)} Schlaf, ${s.feeds}-mal getrunken, ${s.wet} klein, ${s.dirty} groß</span></div>
+      return html`<section key=${d}><div class="head-row"><h2>${dayName(d, now)}</h2><span class="quiet small">${duration(s.sleepDay + s.sleepNight)} Schlaf, ${s.feeds}-\u2060mal getrunken, ${s.wet} klein, ${s.dirty} groß</span></div>
         <ul class="events">${es.map((e) => html`<${EventRow} key=${e.id} e=${e} />`)}</ul></section>`;
     })}
     ${[...groups.keys()].some((d) => d < limit) ? html`<button class="link center-self" onClick=${() => setDays(days + 14)}>Ältere Tage laden</button>` : null}

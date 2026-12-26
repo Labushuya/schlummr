@@ -188,6 +188,8 @@ export const chooseBackupFolder = () => (N ? call((id) => N.chooseBackupFolder(i
 /** @returns {Promise<boolean>} */
 export const backupNow = () => (N ? call((id) => N.backupNow(id)) : Promise.resolve(false));
 export const backupOff = () => N?.backupOff();
+/** Schriftgröße aus den Android-Einstellungen, 1 ist normal. */
+export const textScale = () => (N ? N.textZoom() / 100 : w.__schlummrZoom ?? 1);
 export const appVersion = () => (N ? String(N.version()) : w.__schlummrVersion ?? '0.0.0');
 
 export const updatesSupported = () => (N ? !!N.updatesSupported() : false);

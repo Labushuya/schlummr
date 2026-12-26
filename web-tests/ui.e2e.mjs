@@ -34,6 +34,11 @@ const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); 
 await step('Ersteinrichtung mit Farbwelt und „Seit wann wach?“', async () => {
   const p = await phone({ data: false });
   assert.ok(await p.getByRole('button', { name: 'Los geht’s' }).isDisabled());
+  // Ohne Kind sind Einstellungen erreichbar, und zurück geht es auch
+  await p.getByLabel('Einstellungen').click();
+  assert.equal(await p.getByRole('button', { name: /^Kind anlegen/ }).count(), 1);
+  assert.equal(await p.evaluate(() => globalThis.__schlummr.onBack()), true);
+  await p.getByRole('button', { name: 'Los geht’s' }).waitFor();
   await p.getByLabel('Name').fill('Jonas');
   await p.getByLabel('Geburtsdatum oder errechneter Termin').fill('2026-12-01');
   await p.getByRole('radio', { name: 'Pflaume' }).click();
@@ -320,7 +325,7 @@ await step('Zweites Handy beim ersten Start verbinden, Rückfragen klären', asy
   await b.getByRole('button', { name: /^Zwei Handys Abgeglichen um/ }).click();
   assert.match(await b.locator('.devices').innerText(), /Papas Handy/);
   // Wer hat eingetragen, und Einladung per QR-Code
-  await b.getByRole('button', { name: 'QR-Code für ein weiteres Handy' }).click();
+  await b.getByRole('button', { name: 'QR-Code zeigen' }).click();
   assert.equal(await b.locator('.qr path').count(), 1);
   await b.locator('.sheet').getByLabel('Schließen').click();
   await b.locator('.tabs').getByText('Heute').click();
@@ -351,7 +356,7 @@ await step('Nach einem Update steht einmal da, was neu ist', async () => {
     const real = JSON.parse(localStorage.getItem('schlummr.v1') ?? '{"records":{},"kv":{}}');
     globalThis.SchlummrNative = new Proxy({
       load: () => JSON.stringify({ records: Object.values(real.records), kv: { theme: 'dark', seenVersion: '0.2.1' } }),
-      version: () => '0.3.0', updatesSupported: () => false, batteryFree: () => true, canPinWidget: () => false, backupState: () => '{"on":false}', systemDark: () => true, notificationsAllowed: () => true, exactAlarmsAllowed: () => true, setKv: (k, v) => { (globalThis.__kv ??= {})[k] = v; },
+      version: () => '0.3.0', updatesSupported: () => false, batteryFree: () => true, textZoom: () => 100, canPinWidget: () => false, backupState: () => '{"on":false}', systemDark: () => true, notificationsAllowed: () => true, exactAlarmsAllowed: () => true, setKv: (k, v) => { (globalThis.__kv ??= {})[k] = v; },
     }, { get: (t, k) => t[k] ?? (() => {}) });
   });
   await q.goto(`http://127.0.0.1:${PORT}/index.html`);
@@ -381,7 +386,7 @@ await step('Betrieb mit Android-Brücke (nachgebildet)', async () => {
       setLive: (j) => { s.live = JSON.parse(str(j)); s.calls.push('live'); },
       setBars: (d, c) => { if (!/^#[0-9a-f]{6}$/i.test(c)) throw new Error('Farbe ' + c); },
       ready: () => { s.ready = true; later(() => globalThis.__schlummr.onInsets(32, 20, 0, 0)); },
-      systemDark: () => true, haptic: () => {}, version: () => '0.2.0', updatesSupported: () => true, installAllowed: () => s.allowed, openInstallSettings: () => { s.allowed = true; },
+      systemDark: () => true, textZoom: () => 100, haptic: () => {}, version: () => '0.2.0', updatesSupported: () => true, installAllowed: () => s.allowed, openInstallSettings: () => { s.allowed = true; },
       checkUpdate: (id) => { s.calls.push('check'); later(() => globalThis.__schlummr.resolve(id, s.update)); },
       installUpdate: (id) => { s.calls.push('install'); later(() => { globalThis.__schlummr.onUpdateProgress(40); }); s.installId = id; }, openUrl: (u) => s.calls.push(str(u)),
       notificationsAllowed: () => false, requestNotifications: () => s.calls.push('ask'),

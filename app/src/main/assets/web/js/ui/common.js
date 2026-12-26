@@ -104,8 +104,8 @@ export function EventRow({ e, ago = false }) {
   const small = [d.detail, e.note].filter(Boolean).join('. ');
   return html`<li><button class="event" onClick=${() => openSheet({ kind: 'edit', id: e.id })}>
     <${Badge} tone=${d.tone} name=${d.glyph} />
-    <span class="event-text"><span>${d.title}</span>${small ? html`<small>${small}</small>` : null}${who ? html`<small class="who-by"><${Icon} name="phone" size=${14} />${who}</small>` : null}</span>
-    <span class="event-when">${d.when}${ago && now - e.start < 86_400_000 ? html`<small>${now - (e.end ?? e.start) < MIN ? 'gerade' : `vor ${duration(now - (e.end ?? e.start))}`}</small>` : null}</span>
+    <span class="event-main"><span class="event-text"><span>${d.title}</span>${small ? html`<small>${small}</small>` : null}${who ? html`<small class="who-by"><${Icon} name="phone" size=${14} />${who}</small>` : null}</span>
+    <span class="event-when">${d.when}${ago && now - e.start < 86_400_000 ? html`<small>${now - (e.end ?? e.start) < MIN ? 'gerade' : `vor ${duration(now - (e.end ?? e.start))}`}</small>` : null}</span></span>
   </button></li>`;
 }
 

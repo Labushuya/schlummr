@@ -131,7 +131,7 @@ export function Stats() {
     <h1>Auswertung</h1>
     <${Choice} label="Zeitraum" value=${range} onChange=${(/** @type {number} */ v) => { setRange(v); setSel(null); }} options=${[[7, '7 Tage'], [14, '14 Tage'], [30, '30 Tage']]} />
 
-    <p class="sum">Letzte 24 Stunden: ${duration(l.sleep)} Schlaf, ${l.feeds}-mal getrunken, ${l.wet} nasse Windeln, ${l.dirty}-mal groß.
+    <p class="sum">Letzte 24 Stunden: ${duration(l.sleep)} Schlaf, ${l.feeds}-\u2060mal getrunken, ${l.wet} nasse Windeln, ${l.dirty}-\u2060mal groß.
       ${age.days >= 6 && age.days < 56 ? html`<span class="quiet"> Üblich in diesem Alter: 8 bis 12 Mahlzeiten und etwa 5 bis 6 nasse Windeln. Deutlich weniger, obwohl alles eingetragen ist? Dann Hebamme oder Kinderarztpraxis anrufen.</span>` : null}</p>
 
     <div class="cols"><section><h2>Schlafzeiten</h2>
@@ -164,10 +164,10 @@ export function Stats() {
         <div><dt>Nachtschlaf</dt><dd>${duration(d.sleepNight)}</dd></div>
         <div><dt>Tagschlaf</dt><dd>${duration(d.sleepDay)}${d.naps ? `, ${d.naps} Nickerchen` : ''}</dd></div>
         <div><dt>Längster Schlaf</dt><dd>${d.longest ? duration(d.longest) : 'keiner'}</dd></div>
-        <div><dt>Gestillt</dt><dd>${d.breast}-mal${d.left + d.right > 0 ? `, links ${Math.round(d.left / MIN)} min, rechts ${Math.round(d.right / MIN)} min` : ''}</dd></div>
-        <div><dt>Flasche</dt><dd>${d.bottles}-mal${d.ml ? `, ${d.ml} ml` : ''}</dd></div>
-        ${d.solids ? html`<div><dt>Brei</dt><dd>${d.solids}-mal</dd></div>` : null}
-        ${d.pumps ? html`<div><dt>Abgepumpt</dt><dd>${d.pumps}-mal, ${d.pumped} ml</dd></div>` : null}
+        <div><dt>Gestillt</dt><dd>${d.breast}-\u2060mal${d.left + d.right > 0 ? `, links ${Math.round(d.left / MIN)} min, rechts ${Math.round(d.right / MIN)} min` : ''}</dd></div>
+        <div><dt>Flasche</dt><dd>${d.bottles}-\u2060mal${d.ml ? `, ${d.ml} ml` : ''}</dd></div>
+        ${d.solids ? html`<div><dt>Brei</dt><dd>${d.solids}-\u2060mal</dd></div>` : null}
+        ${d.pumps ? html`<div><dt>Abgepumpt</dt><dd>${d.pumps}-\u2060mal, ${d.pumped} ml</dd></div>` : null}
         <div><dt>Windeln</dt><dd>${d.wet} klein, ${d.dirty} groß</dd></div>
       </dl>
       <p class="quiet small">Auf einen Tag in den Diagrammen tippen, um ihn hier zu sehen.</p></section>

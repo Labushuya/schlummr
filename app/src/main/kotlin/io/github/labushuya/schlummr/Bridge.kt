@@ -97,6 +97,9 @@ class Bridge(private val activity: MainActivity) : DataBridge(activity.applicati
 
     // ---- Oberfläche
     @JavascriptInterface
+    fun textZoom(): Int = AssetClient.textZoom(activity.resources.configuration)
+
+    @JavascriptInterface
     fun ready() = activity.runOnUiThread { activity.onUiReady() }
 
     @JavascriptInterface

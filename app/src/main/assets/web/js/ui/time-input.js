@@ -68,9 +68,11 @@ export function TimeField({ label, value, now, onChange, after = null }) {
   return html`<div class=${`timefield ${open ? 'open' : ''}`}>
     <div class="timefield-row">
       <span class="label">${label}${vDay !== today ? html`<small>${dayName(value, now)}</small>` : null}</span>
-      <button class="nudge" onClick=${() => nudge(-5)} aria-label=${`${label}: 5 Minuten früher`}>−5</button>
-      <button class="time" onClick=${() => setOpen(!open)} aria-expanded=${open} aria-label=${`${label}: ${clock(value)}, ändern`}>${clock(value)}</button>
-      <button class="nudge" onClick=${() => nudge(5)} aria-label=${`${label}: 5 Minuten später`}>+5</button>
+      <span class="timeset">
+        <button class="nudge" onClick=${() => nudge(-5)} aria-label=${`${label}: 5 Minuten früher`}>−5</button>
+        <button class="time" onClick=${() => setOpen(!open)} aria-expanded=${open} aria-label=${`${label}: ${clock(value)}, ändern`}>${clock(value)}</button>
+        <button class="nudge" onClick=${() => nudge(5)} aria-label=${`${label}: 5 Minuten später`}>+5</button>
+      </span>
     </div>
     ${open ? html`<div class="wheels">
         <${Wheel} label="Stunde" count=${24} value=${Math.floor(m / 60)} onChange=${(/** @type {number} */ h) => pick(h * 60 + (m % 60))} />

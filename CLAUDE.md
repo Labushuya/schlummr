@@ -29,7 +29,7 @@ Vor größeren Änderungen `docs/KONZEPT.md` lesen, bei Zahlen `docs/QUELLEN.md`
 ## Arbeitsweise
 
 - Doku, Oberfläche und Commits auf Deutsch, Bezeichner auf Englisch. Conventional Commits.
-- Vor jedem Commit `npm test`, nach Änderungen an der Oberfläche auch `npm run e2e`.
+- Vor jedem Commit `npm test`, nach Änderungen an der Oberfläche auch `npm run e2e` und `npm run layout`. Letzteres prüft jede Ansicht in sieben Bildschirm- und Schriftgrößen auf Überlappung, Überlauf und Systemtasten. Neue Ansichten und Blätter dort ergänzen, Bilder mit `BILDER=ordner` ansehen.
 - Vor jedem Push `tools/check-repo.sh`.
 
 ## Versionen

@@ -5,7 +5,7 @@ import { SIDE } from '../labels.js';
 import { haptic } from '../native.js';
 import { EventRow, describe, fromOther, toneOf, useApp, useWidth, whenLong } from './common.js';
 import { Badge, Icon } from './icons.js';
-import { CycleWave, Ring } from './ring.js';
+import { CycleWave, Ring, WakeCard } from './ring.js';
 import { QuestionCard } from './questions.js';
 import { UpdateCard } from './update.js';
 
@@ -32,7 +32,7 @@ export function QuickBar() {
   const id = store.child?.id ?? '';
   const feed = store.runningFeed(id);
   const last = (/** @type {(e:any)=>boolean} */ ok) => store.events.filter((e) => e.child === id && ok(e)).at(-1);
-  const ago = (/** @type {any} */ e) => (!e ? 'noch nie' : now - e.start < MIN ? 'gerade' : now - e.start < 3 * DAY ? html`<i>vor </i>${duration(now - e.start)}` : 'lange her');
+  const ago = (/** @type {any} */ e) => (!e ? '–' : now - e.start < MIN ? 'gerade' : now - e.start < 3 * DAY ? html`<i>vor </i>${now - e.start < 10 * HOUR ? duration(now - e.start) : now - e.start < 2 * DAY ? `${Math.floor((now - e.start) / HOUR)} h` : '2 Tagen'}` : 'lange her');
   const diaper = (/** @type {boolean} */ wet, /** @type {boolean} */ dirty) => () => {
     haptic();
     store.add(id, 'diaper', now, now, { wet, dirty });
@@ -135,10 +135,10 @@ function DayList() {
   let n = s.naps + plan.filter((p) => p.kind === 'nap').length;
   return html`<section class="day">
     <div class="head-row"><h2>Heute</h2><button class="link" onClick=${() => openSheet({ kind: 'pick' })}><${Icon} name="plus" size=${18} />Nachtragen</button></div>
-    <p class="sum">${duration(s.sleepDay + s.sleepNight)} geschlafen, ${s.feeds}-mal getrunken, ${s.wet}-mal klein, ${s.dirty}-mal groß</p>
+    <p class="sum">${!list.length ? 'Heute ist noch nichts eingetragen.' : html`${duration(s.sleepDay + s.sleepNight)} geschlafen, ${s.feeds}-\u2060mal getrunken, ${s.wet}-\u2060mal klein, ${s.dirty}-\u2060mal groß`}</p>
     <ul class="events line">
       ${plan.map((p) => html`<li class="future"><div class="event"><${Badge} tone="sleep" outline=${true} />
-        <span class="event-text"><span>${p.kind === 'night' ? 'Nachtschlaf' : `${n--}. Nickerchen`}</span><small>${p.to ? `etwa ${duration(p.to - p.from)}` : 'vermutlich'}</small></span><span class="event-when">etwa ${clock(p.from)}</span></div></li>`)}
+        <span class="event-main"><span class="event-text"><span>${p.kind === 'night' ? 'Nachtschlaf' : `${n--}. Nickerchen`}</span><small>${p.to ? `etwa ${duration(p.to - p.from)}` : 'vermutlich'}</small></span><span class="event-when">etwa ${clock(p.from)}</span></span></div></li>`)}
       ${plan.length && list.length ? html`<li class="now-line"><span>Jetzt, ${clock(now)}</span></li>` : null}
       ${list.map((e) => html`<${EventRow} key=${e.id} e=${e} ago=${true} />`)}
     </ul>
@@ -162,7 +162,7 @@ export function Today() {
     </main>`;
   }
   return html`<main class="page home">
-    <div class="pane"><${Header} /><${UpdateCard} /><${Ring} /><${QuickBar} /><${QuestionCard} /><${LastCard} /><${Cycle} /></div>
+    <div class="pane"><${Header} /><${UpdateCard} /><${Ring} /><${WakeCard} /><${QuickBar} /><${QuestionCard} /><${LastCard} /><${Cycle} /></div>
     <div class="pane"><${DayList} /></div>
   </main>`;
 }

@@ -69,9 +69,18 @@ export function Ring() {
   </div>`;
 }
 
+/** Ganz am Anfang fehlt der Bezugspunkt für die Vorhersage. */
+export function WakeCard() {
+  const { store, status, now, openSheet } = useApp();
+  if (status.state !== 'unknown') return null;
+  const mark = (/** @type {number} */ min) => store.add(store.child?.id ?? '', 'wake', now - min * MIN, now - min * MIN);
+  return html`<section class="last wake"><h2>Seit wann ist ${store.child?.name} wach?</h2>
+    <div class="chips"><button onClick=${() => mark(0)}>gerade</button><button onClick=${() => mark(30)}>30 min</button><button onClick=${() => mark(60)}>1 h</button><button onClick=${() => openSheet({ kind: 'new', type: 'wake' })}>Uhrzeit</button></div></section>`;
+}
+
 /** Mitte des Kreises: Zustand in einem Blick und die wichtigste Taste. */
 function Center() {
-  const { store, status, now, openSheet } = useApp();
+  const { store, status, now } = useApp();
   const id = store.child?.id ?? '';
   const asleep = status.state === 'asleep';
   const say = statement(status, now);
@@ -81,10 +90,8 @@ function Center() {
     else store.startSleep(id);
   };
   if (status.state === 'unknown') {
-    const mark = (/** @type {number} */ min) => store.add(id, 'wake', now - min * MIN, now - min * MIN);
-    return html`<div class="ring-center"><p>Seit wann ist ${store.child?.name} wach?</p>
-      <div class="pills tight"><button onClick=${() => mark(0)}>gerade eben</button><button onClick=${() => mark(30)}>30 min</button><button onClick=${() => mark(60)}>1 h</button><button onClick=${() => openSheet({ kind: 'new', type: 'wake' })}>Uhrzeit</button></div>
-      <button class="link" onClick=${press}>Schläft gerade</button></div>`;
+    return html`<div class="ring-center"><p>Noch nichts eingetragen</p>
+      <button class="main-btn" onClick=${press}><${Icon} name="sleep" size=${24} />Schläft ein</button></div>`;
   }
   return html`<div class="ring-center" aria-live="polite">
     <p>${say.top}</p>

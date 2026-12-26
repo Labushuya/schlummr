@@ -2,6 +2,11 @@
 
 Versionen nach [SemVer](https://semver.org/lang/de/). Der Abschnitt einer Version erscheint auch in der App, sobald sie als Update bereitliegt.
 
+## 0.4.1
+
+- Alle Ansichten überarbeitet: Nichts liegt mehr übereinander oder unter den Android-Tasten, auch bei großer Schrift
+- Einstellungen und Updates sind auch ohne angelegtes Kind erreichbar
+
 ## 0.4.0
 
 - Abgleich auch bei geschlossener App, etwa alle 15 Minuten: Timer und Erinnerungen stimmen auf beiden Handys

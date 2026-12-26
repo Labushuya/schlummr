@@ -2,12 +2,14 @@ package io.github.labushuya.schlummr
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import kotlin.math.roundToInt
 
 /** Liefert ausschließlich Dateien aus assets/web; alles andere ist gesperrt. */
 open class AssetClient(private val context: Context) : WebViewClient() {
@@ -38,6 +40,9 @@ open class AssetClient(private val context: Context) : WebViewClient() {
             "woff2" to "font/woff2",
             "svg" to "image/svg+xml",
         )
+
+        /** Schriftgröße aus den Android-Einstellungen in Prozent. Darüber wird die Bedienung unübersichtlich. */
+        fun textZoom(config: Configuration): Int = (config.fontScale * 100).roundToInt().coerceIn(85, 160)
 
         @SuppressLint("SetJavaScriptEnabled")
         fun harden(web: WebView) = web.settings.run {

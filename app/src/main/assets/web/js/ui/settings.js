@@ -95,7 +95,7 @@ function Devices() {
   const ahead = other.find((d) => newer(d.app, updater.current));
   const behind = other.find((d) => newer(updater.current, d.app));
   return html`<div class="field"><span>Verbundene Handys</span><ul class="picklist devices">${s.devices.map((d) => html`<li><${Icon} name="phone" />
-      <span><b>${phoneName(store, d.id)}</b><small>Version ${d.app}, zuletzt ${lower(dayName(d.seen, now))} um ${clock(d.seen)}</small></span></li>`)}</ul></div>
+      <span><b>${d.name || phoneName(store, d.id)}</b><small>${d.id === s.deviceId && d.name ? 'dieses Handy, ' : ''}Version ${d.app}, zuletzt ${lower(dayName(d.seen, now))} um ${clock(d.seen)}</small></span></li>`)}</ul></div>
     ${ahead ? html`<p class="note">${phoneName(store, ahead.id)} nutzt schon ${ahead.app}. Bitte aktualisiere auch dieses Handy.</p>`
       : behind ? html`<p class="note">${phoneName(store, behind.id)} nutzt noch ${behind.app}. Bitte dort aktualisieren.</p>` : null}`;
 }
@@ -150,8 +150,8 @@ export function SyncSheet({ first = false, invite }) {
       : html`${store.serverJoin ? (code
           ? html`<div class="field"><span>Mit der Kamera des anderen Handys scannen. Es muss im selben WLAN sein.</span><${QrCode} text=${inviteLink(st.syncUrl, st.syncToken)} /></div>
               <p class="quiet small">Der Code enthält euren Zugangsschlüssel. Zeig ihn nur Leuten, die mitlesen dürfen.</p>`
-          : html`<button class="primary with-icon" onClick=${() => setCode(true)}><${Icon} name="qr" />QR-Code für ein weiteres Handy</button>`)
-          : good ? html`<p class="note">Für den QR-Code braucht der Server die neue Fassung: auf dem Pi im Ordner schlummr <b>git pull</b>, dann in sync-server <b>docker compose up -d --build</b>.</p>` : null}
+          : html`<button class="primary with-icon" onClick=${() => setCode(true)}><${Icon} name="qr" />QR-Code zeigen</button>`)
+          : good ? html`<p class="note">Für den QR-Code braucht der Server die neue Fassung: auf dem Pi im Ordner schlummr/sync-server <b class="cmd">git pull</b><b class="cmd">docker compose up -d <i>--build</i></b></p>` : null}
         <${Devices} />
         ${nameField}
         <${Switch} label="Auch bei geschlossener App abgleichen" hint="Etwa alle 15 Minuten, solange der Server erreichbar ist. So stimmen Timer und Erinnerungen auf beiden Handys." on=${st.syncBackground} onChange=${(/** @type {boolean} */ syncBackground) => { store.set({ syncBackground }); native.plan(); }} />
@@ -258,8 +258,8 @@ export function Settings() {
 
     <${Group} title="Familie" hint="Wer dazugehört und welche Handys mitschreiben">
       ${store.children.map((c) => html`<li><button onClick=${() => openSheet({ kind: 'child', id: c.id })}><span class="sign kid-sign" data-swatch=${c.palette ?? 'violett'}>${c.name.trim().slice(0, 1).toUpperCase()}</span><span><b>${c.name}</b><small>${ageLabel(c, now)}</small></span><${Icon} name="next" size=${20} /></button></li>`)}
-      <${Row} icon="plus" title="Weiteres Kind" now="Geschwister anlegen" onClick=${open('child')} />
-      <${Row} icon="phones" title="Zwei Handys" now=${syncLine(store)} mark=${!!s.syncUrl && (store.syncState === 'error' || store.questions.length > 0)} onClick=${open('sync')} />
+      <${Row} icon="plus" title=${child ? 'Weiteres Kind' : 'Kind anlegen'} now=${child ? 'Geschwister anlegen' : 'Oder unten das andere Handy verbinden'} onClick=${open('child')} />
+      <${Row} icon="phones" title="Zwei Handys" now=${syncLine(store)} mark=${!!s.syncUrl && (store.syncState === 'error' || store.questions.length > 0)} onClick=${() => openSheet({ kind: 'sync', first: !child })} />
     <//>
 
     <${Group} title="Im Alltag" hint="Was die App von sich aus tut und wie sie aussieht">
@@ -278,7 +278,7 @@ export function Settings() {
     <${Group} title="Über die App" hint="Keine Werbung, kein Konto, keine Cloud">
       <${Row} icon="update" title=${`Version ${updater.current}`} now=${update ? `${update.version} liegt bereit` : !updater.supported ? 'Updates kommen aus dem Store' : s.updateCheckedAt ? 'Aktuell' : 'Nach Updates suchen'} mark=${!!update} onClick=${open('app')} />
       <${Row} icon="news" title="Was ist neu?" now="Änderungen aller Versionen" onClick=${open('news')} />
-      <${Row} icon="code" title="Quelltext" now="GPL-3.0, github.com/Labushuya/schlummr" onClick=${() => native.openUrl('https://github.com/Labushuya/schlummr')} />
+      <${Row} icon="code" title="Quelltext" now="Offen auf GitHub, Lizenz GPL-3.0" onClick=${() => native.openUrl('https://github.com/Labushuya/schlummr')} />
     <//>
   </main>`;
 }

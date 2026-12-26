@@ -86,6 +86,7 @@ Bei HTTPS mit eigenem Zertifikat muss dessen Stammzertifikat auf beiden Handys i
 
     git config core.hooksPath .githooks       # einmalig: Prüfung auf Schlüssel und persönliche Daten vor jedem Commit
     ./gradlew assembleGithubDebug             # JDK 17+, Android SDK 36
+    npm run layout                            # jede Ansicht in sieben Größen: nichts überlappt oder läuft über
     npm test                                  # Logik, Speicher, Abgleich mit echtem Server
     npm i -D playwright && npm run e2e        # Bedienung im Browser
     npm run dev                               # Oberfläche im Browser auf http://localhost:8787

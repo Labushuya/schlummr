@@ -3,6 +3,13 @@
 /** @type {{version:string, items:string[]}[]} */
 export const CHANGES = [
   {
+    "version": "0.4.1",
+    "items": [
+      "Alle Ansichten überarbeitet: Nichts liegt mehr übereinander oder unter den Android-Tasten, auch bei großer Schrift",
+      "Einstellungen und Updates sind auch ohne angelegtes Kind erreichbar"
+    ]
+  },
+  {
     "version": "0.4.0",
     "items": [
       "Abgleich auch bei geschlossener App, etwa alle 15 Minuten: Timer und Erinnerungen stimmen auf beiden Handys",
