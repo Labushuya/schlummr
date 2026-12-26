@@ -115,7 +115,10 @@ class BackgroundJob : JobService() {
 object Headless {
     private const val LIMIT = 45_000L
     private val main = Handler(Looper.getMainLooper())
-    private val timeout = Runnable { stop() }
+    private val timeout = Runnable {
+        Log.w("schlummr", "Hintergrundlauf abgebrochen: zu langsam")
+        stop()
+    }
     private var web: WebView? = null
     private var bridge: HeadlessBridge? = null
     private var done: (() -> Unit)? = null
@@ -126,12 +129,13 @@ object Headless {
         done = onDone
         try {
             val w = WebView(context.applicationContext)
-            val b = HeadlessBridge(context.applicationContext, w) { main.post { stop() } }
+            val b = HeadlessBridge(context.applicationContext, w) { main.post { finish() } }
             web = w
             bridge = b
             AssetClient.harden(w)
             w.webViewClient = object : AssetClient(context.applicationContext) {
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    Log.w("schlummr", "Hintergrundlauf abgebrochen: Anzeigeprozess beendet")
                     stop()
                     return true
                 }
@@ -143,6 +147,12 @@ object Headless {
             // WebView wird gerade aktualisiert: beim nächsten Mal wieder.
             stop()
         }
+    }
+
+    /** js/background.js hat alles erledigt. */
+    private fun finish() {
+        Log.i("schlummr", "Hintergrundlauf fertig")
+        stop()
     }
 
     /** Fertig, zu langsam, oder die App wird geöffnet und übernimmt. */

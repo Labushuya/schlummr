@@ -388,6 +388,15 @@ step("Keine Abstürze")
 log = adb("logcat", "-d", timeout=60)
 (SHOTS / "logcat.txt").write_text(log)
 # Nur Abstürze der App zählen, uiautomator stolpert gelegentlich selbst. Fehler in der Oberfläche meldet chromium.
-crashes = [l for l in log.splitlines() if re.search(rf"AndroidRuntime: Process: {PKG}|ANR in {PKG}|chromium.*Uncaught|Renderer process .*(crash|gone)", l)]
+crashes, last = [], ""
+for l in log.splitlines():
+    if re.search(r"\bschlummr\s*: ", l):
+        last = l
+    # Schließt ein fertiger Hintergrundlauf seine unsichtbare Seite, meldet WebView das Ende des Anzeigeprozesses als Absturz.
+    if "Renderer process" in l and "Hintergrundlauf fertig" in last:
+        continue
+    if re.search(rf"AndroidRuntime: Process: {PKG}|ANR in {PKG}|chromium.*Uncaught|Renderer process .*(crash|gone)|Hintergrundlauf abgebrochen", l):
+        crashes.append(l)
+assert log.count("Hintergrundlauf fertig") >= 3, "Hintergrundläufe wurden nicht fertig"
 assert not crashes, "\n".join(crashes[:20])
 print("Alles in Ordnung")
