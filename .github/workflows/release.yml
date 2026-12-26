@@ -68,7 +68,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           for n in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [ -z "${!n}" ]; then echo "::error::Secret $n fehlt. Siehe README, Neue Version veröffentlichen."; exit 1; fi
+            if [ -z "${!n}" ]; then echo "::error::Secret $n fehlt. Siehe SECURITY.md."; exit 1; fi
           done
           export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
           trap 'rm -f "$KEYSTORE_FILE"' EXIT

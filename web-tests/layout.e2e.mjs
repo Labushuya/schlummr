@@ -160,7 +160,7 @@ async function check(p, screen, name) {
 }
 const close = async (p) => { await p.locator('.sheet-head').getByLabel('Schließen').click(); await p.clock.runFor(100); };
 const ev = (id, type, ago, data, p = {}) => ({ id, kind: 'event', child: 'kind-1', type, start: NOW - ago, end: NOW - ago, data, note: '', by: 'ich', updatedAt: NOW - ago, ...p });
-const on = { syncUrl: 'http://192.168.178.40:8787', syncToken: TOKEN, deviceName: 'Papas Handy', syncedAt: NOW, devices: [{ id: 'ich', name: 'Papas Handy', app: '0.4.1', seen: NOW }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.0', seen: NOW - 3 * DAY }] };
+const on = { syncUrl: 'http://192.0.2.10:8787', syncToken: TOKEN, deviceName: 'Papas Handy', syncedAt: NOW, devices: [{ id: 'ich', name: 'Papas Handy', app: '0.4.1', seen: NOW }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.0', seen: NOW - 3 * DAY }] };
 const long = 'In der Trage eingeschlafen, vorher sehr unruhig und mehrfach aufgewacht';
 const extra = [
   ev('g1', 'growth', 40 * DAY, { g: 4080, mm: 530, head: 371 }), ev('g2', 'growth', 9 * DAY, { g: 5110, mm: 570 }), ev('g3', 'growth', 5 * 36e5, { g: 5420, mm: 585, head: 392 }, { by: 'zwei', note: long }),
