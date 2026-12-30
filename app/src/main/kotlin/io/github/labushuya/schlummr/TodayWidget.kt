@@ -44,6 +44,9 @@ class TodayWidget : AppWidgetProvider() {
             val note = state?.optString("note").orEmpty()
             v.setTextViewText(R.id.w_note, note)
             v.setViewVisibility(R.id.w_note, if (note.isEmpty()) View.GONE else View.VISIBLE)
+            val others = state?.optString("others").orEmpty()
+            v.setTextViewText(R.id.w_others, others)
+            v.setViewVisibility(R.id.w_others, if (others.isEmpty()) View.GONE else View.VISIBLE)
             v.setOnClickPendingIntent(R.id.w_feed, Live.open(context, "feed"))
             // Ohne Kind gibt es noch nichts einzutragen
             val ready = !state?.optString("child").isNullOrEmpty()

@@ -3,6 +3,18 @@
 /** @type {{version:string, items:string[]}[]} */
 export const CHANGES = [
   {
+    "version": "0.5.0",
+    "items": [
+      "Geschwister auf einen Blick: Wer schläft, wer wird müde? Timer, Erinnerungen und Widget gelten jetzt für alle Kinder",
+      "Die App sagt Bescheid, wenn der Abgleich ausfällt oder der Server etwas braucht, mit den passenden Befehlen",
+      "Der Abgleich ist verschlüsselt, in einem fremden WLAN kann niemand mitlesen",
+      "Verlorenes Handy aussperren oder alte Handys aus der Liste nehmen",
+      "Vergessene Timer: Die App fragt nach und hilft, das Ende einzutragen",
+      "Ans Trinken erinnern: nachts auf Wunsch still, bei Geschwistern je Kind einstellbar",
+      "Die Auswertung bleibt auch nach Jahren schnell"
+    ]
+  },
+  {
     "version": "0.4.1",
     "items": [
       "Alle Ansichten überarbeitet: Nichts liegt mehr übereinander oder unter den Android-Tasten, auch bei großer Schrift",

@@ -68,8 +68,8 @@ await step('Schlaf im Kreis starten, direkt korrigieren, beenden, weiterschlafen
   assert.match(await p.locator('.ring-center').innerText(), /schläft seit/);
   let l = await p.live();
   assert.equal(l.timers[0].kind, 'sleep');
-  assert.ok(l.afterWake.delay > 0);
-  assert.equal(l.reminders.length, 0);
+  assert.ok(l.timers[0].afterWake.delay > 0);
+  assert.equal(l.reminders.filter((r) => r.key.startsWith('sleep')).length, 0);
   assert.match(await p.locator('.last').innerText(), /Schläft/);
   await p.getByRole('button', { name: 'Beginn 5 Minuten früher' }).click();
   await p.min(30.3);
@@ -356,7 +356,7 @@ await step('Nach einem Update steht einmal da, was neu ist', async () => {
     const real = JSON.parse(localStorage.getItem('schlummr.v1') ?? '{"records":{},"kv":{}}');
     globalThis.SchlummrNative = new Proxy({
       load: () => JSON.stringify({ records: Object.values(real.records), kv: { theme: 'dark', seenVersion: '0.2.1' } }),
-      version: () => '0.3.0', updatesSupported: () => false, batteryFree: () => true, textZoom: () => 100, canPinWidget: () => false, backupState: () => '{"on":false}', systemDark: () => true, notificationsAllowed: () => true, exactAlarmsAllowed: () => true, setKv: (k, v) => { (globalThis.__kv ??= {})[k] = v; },
+      version: () => '0.3.0', updatesSupported: () => false, batteryFree: () => true, textZoom: () => 100, copy: (x) => { globalThis.__copied = x; }, canPinWidget: () => false, backupState: () => '{"on":false}', systemDark: () => true, notificationsAllowed: () => true, exactAlarmsAllowed: () => true, setKv: (k, v) => { (globalThis.__kv ??= {})[k] = v; },
     }, { get: (t, k) => t[k] ?? (() => {}) });
   });
   await q.goto(`http://127.0.0.1:${PORT}/index.html`);
@@ -386,7 +386,7 @@ await step('Betrieb mit Android-Brücke (nachgebildet)', async () => {
       setLive: (j) => { s.live = JSON.parse(str(j)); s.calls.push('live'); },
       setBars: (d, c) => { if (!/^#[0-9a-f]{6}$/i.test(c)) throw new Error('Farbe ' + c); },
       ready: () => { s.ready = true; later(() => globalThis.__schlummr.onInsets(32, 20, 0, 0)); },
-      systemDark: () => true, textZoom: () => 100, haptic: () => {}, version: () => '0.2.0', updatesSupported: () => true, installAllowed: () => s.allowed, openInstallSettings: () => { s.allowed = true; },
+      systemDark: () => true, textZoom: () => 100, copy: (x) => { globalThis.__copied = x; }, haptic: () => {}, version: () => '0.2.0', updatesSupported: () => true, installAllowed: () => s.allowed, openInstallSettings: () => { s.allowed = true; },
       checkUpdate: (id) => { s.calls.push('check'); later(() => globalThis.__schlummr.resolve(id, s.update)); },
       installUpdate: (id) => { s.calls.push('install'); later(() => { globalThis.__schlummr.onUpdateProgress(40); }); s.installId = id; }, openUrl: (u) => s.calls.push(str(u)),
       notificationsAllowed: () => false, requestNotifications: () => s.calls.push('ask'),
@@ -410,7 +410,7 @@ await step('Betrieb mit Android-Brücke (nachgebildet)', async () => {
   await p.clock.runFor(3000);
   assert.equal(await fake(() => globalThis.__fake.live.timers[0].kind), 'sleep');
   assert.equal(await fake(() => globalThis.__fake.sent.changes.length), 1);
-  assert.equal(await fake(() => globalThis.__fake.url), 'http://pi:8787/sync');
+  assert.equal(await fake(() => globalThis.__fake.url), 'http://pi:8787/sealed');
   assert.deepEqual(await fake(() => globalThis.__fake.kv.dirty), []);
   // Pause beim Stillen darf Android nicht im Sekundentakt beschäftigen
   await p.locator('.quick button').nth(0).click();
@@ -473,7 +473,13 @@ await step('Hintergrundseite: abgleichen, Timer und Erinnerungen neu setzen', as
     globalThis.SchlummrNative = {
       load: () => JSON.stringify({ records: Object.values(s.recs), kv: s.kv }), version: () => '0.4.0', plan: () => {},
       put: (j) => { for (const r of JSON.parse(j)) s.recs[r.id] = r; }, setKv: (k, v) => { s.kv[k] = JSON.parse(v); }, setLive: (j) => s.live.push(JSON.parse(j)), done: () => { s.done++; },
-      post: (id, u, t, body) => fetch(u, { method: 'POST', headers: { authorization: `Bearer ${t}` }, body }).then(async (r) => globalThis.__schlummr.resolve(id, { status: r.status, body: await r.text() })),
+      // Wie Http.sealed in Kotlin
+      post: async (id, u, t, body) => {
+        const { NONE, open, seal } = await import('/js/seal.js');
+        const data = await seal(t, 'c2s', NONE, body);
+        const r = await fetch(u, { method: 'POST', body: data });
+        globalThis.__schlummr.resolve(id, { status: r.status, body: r.ok ? await open(t, 's2c', data.slice(0, 16), new Uint8Array(await r.arrayBuffer())) : '' });
+      },
     };
   }, [url, TOKEN, kid]);
   await p.goto(`${url}/background.html`);
@@ -481,9 +487,68 @@ await step('Hintergrundseite: abgleichen, Timer und Erinnerungen neu setzen', as
   const bg = await p.evaluate(() => globalThis.__bg);
   assert.equal(bg.live[0].timers.length, 0);
   assert.equal(bg.live.at(-1).timers[0].title, 'Nora schläft');
-  assert.ok(bg.live.at(-1).afterWake.delay > 0);
+  assert.ok(bg.live.at(-1).timers[0].afterWake.delay > 0);
   assert.equal(bg.live.at(-1).widget.child, kid.id);
   assert.ok(bg.kv.syncCursor > 0);
+});
+
+await step('Geschwister, vergessener Timer und Nachtruhe', async () => {
+  const p = await phone();
+  await p.evaluate(() => {
+    const s = globalThis.__schlummrStore;
+    const mila = s.child.id;
+    const ben = s.saveChild({ name: 'Ben', birth: '2024-07-10', palette: 'pflaume' });
+    s.startSleep(ben.id, s.now() - 6 * 36e5);
+    s.set({ currentChild: mila, feedHours: 3 });
+  });
+  const kids = p.locator('.kids button');
+  assert.match((await kids.allInnerTexts()).join(' '), /Ben\s+schläft 6 h.*Mila\s+wach/s);
+  let l = await p.live();
+  assert.deepEqual(l.timers.map((x) => x.title), ['Ben schläft']);
+  assert.ok(l.reminders.some((r) => r.title === 'Mila wird bald müde' || /Mila: bald/.test(r.title)));
+  assert.equal(await p.getByText('Schläft Ben noch?').count(), 0, 'nur beim gewählten Kind');
+  await kids.filter({ hasText: 'Ben' }).click();
+  await p.getByRole('button', { name: 'Ja, schläft noch' }).click();
+  assert.equal(await p.getByText('Schläft Ben noch?').count(), 0);
+  await p.min(125);
+  await p.getByRole('button', { name: 'Nein, Ende eintragen' }).click();
+  const sheet = p.getByRole('dialog', { name: 'Schlaf beenden' });
+  assert.match(await sheet.innerText(), /8 h 0[45] Schlaf/);
+  await sheet.getByRole('button', { name: 'Speichern' }).click();
+  l = await p.live();
+  assert.equal(l.timers.length, 0);
+  // Benachrichtigung führt zum richtigen Kind
+  await p.evaluate(() => globalThis.__schlummr.onShortcut('show', globalThis.__schlummrStore.children.find((c) => c.name === 'Mila').id));
+  assert.equal(await p.locator('.kids .on b').innerText(), 'Mila');
+  await p.getByLabel('Einstellungen').click();
+  await p.locator('.group').getByText('Erinnerungen', { exact: true }).click();
+  const feed = p.getByRole('group', { name: 'Ans Trinken erinnern für' });
+  assert.deepEqual(await feed.getByRole('button').evaluateAll((b) => b.map((x) => [x.textContent, x.getAttribute('aria-pressed')])), [['Ben', 'false'], ['Mila', 'true']]);
+  await p.getByRole('switch', { name: /Auch nachts ans Trinken/ }).click();
+  assert.equal(await p.evaluate(() => globalThis.__schlummrStore.settings.feedNight), false);
+  await p.close();
+});
+
+await step('Handy aussperren und Hinweis auf dem ausgesperrten Handy', async () => {
+  const [a, b] = [await phone(), await phone({ data: false })];
+  const token = await a.evaluate(async ([u, t]) => { const s = globalThis.__schlummrStore; s.set({ deviceName: 'Papa' }); await s.connect(u, t); return s.settings.syncToken; }, [`http://127.0.0.1:${PORT}`, TOKEN]);
+  assert.equal(token, TOKEN);
+  await b.evaluate(async ([u, t]) => { const s = globalThis.__schlummrStore; s.set({ deviceName: 'Altes Handy' }); await s.connect(u, t); }, [`http://127.0.0.1:${PORT}`, TOKEN]);
+  await a.evaluate(() => globalThis.__schlummrStore.sync());
+  await a.getByLabel('Einstellungen').click();
+  await a.locator('.group').getByText('Zwei Handys').click();
+  await a.getByRole('button', { name: /^Altes Handy/ }).click();
+  await a.getByText(/^Verloren oder/).click();
+  await a.getByRole('button', { name: 'Altes Handy aussperren' }).click();
+  await a.getByRole('dialog', { name: 'Zwei Handys' }).waitFor();
+  await a.getByText('Altes Handy ist ausgesperrt').waitFor();
+  assert.equal(await a.getByRole('button', { name: /^Altes Handy/ }).count(), 0);
+  await b.evaluate(() => globalThis.__schlummrStore.sync());
+  await b.getByText('Dieses Handy ist nicht mehr verbunden').waitFor();
+  // Schlüssel für die folgenden Schritte zurücktauschen
+  await a.evaluate(async (t) => { const s = globalThis.__schlummrStore; s.set({ syncTokenNext: t }); await s.lockOut('niemand'); }, TOKEN);
+  await a.close();
+  await b.close();
 });
 
 await step('Nichts läuft seitlich über (320 bis 1000 px)', async () => {

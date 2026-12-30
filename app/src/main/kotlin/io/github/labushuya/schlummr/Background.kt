@@ -68,13 +68,19 @@ object Background {
     fun hasNews(context: Context): Boolean {
         val db = Db.get(context)
         if ((db.getKv("dirty") ?: "[]") != "[]") return true
+        // Ob dieser Server verschlüsselt antwortet, klärt die Oberfläche. Bis dahin fragt nur sie.
+        if (db.getKv("syncSealed") != "true") return true
         val cursor = db.getKv("syncCursor")?.toLongOrNull() ?: 0L
         val device = JSONObject().put("id", db.text("deviceId")).put("name", db.text("deviceName")).put("app", BuildConfig.VERSION_NAME)
-        val body = JSONObject().put("v", 2).put("cursor", cursor).put("changes", JSONArray()).put("bases", JSONObject()).put("device", device)
+        val body = JSONObject().put("op", "sync").put("v", 2).put("cursor", cursor).put("changes", JSONArray()).put("bases", JSONObject()).put("device", device)
         return try {
-            val (status, text) = Http.post(db.text("syncUrl").trimEnd('/') + "/sync", db.text("syncToken"), body.toString())
+            val (status, text) = Http.sealed(db.text("syncUrl").trimEnd('/') + "/sealed", db.text("syncToken"), body.toString())
+            // Neuer Schlüssel nach dem Aussperren eines Handys: darum kümmert sich die Oberfläche
+            if (status == 401) return db.text("syncTokenNext").isNotEmpty()
             if (status != 200) return false
             val answer = JSONObject(text)
+            if (answer.has("error")) return false
+            db.setKv("syncedAt", System.currentTimeMillis().toString())
             answer.getJSONArray("changes").length() > 0 || answer.getLong("cursor") != cursor || answer.optString("server") != db.text("syncServer")
         } catch (_: Exception) {
             false

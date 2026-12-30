@@ -55,7 +55,7 @@ class ActionReceiver : BroadcastReceiver() {
         db.put(list)
         if (action == STOP_SLEEP) Live.afterSleepStopped(context, changed) else Live.afterFeedChanged(context, changed, now)
         MainActivity.notifyRecords(list)
-        if (Background.syncing(context)) Background.now(context)
+        Background.now(context)
     }
 
     companion object {
@@ -72,9 +72,10 @@ class ActionReceiver : BroadcastReceiver() {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val id = intent.getIntExtra("id", 0)
-        Live.showReminder(context, id, intent.getStringExtra("title") ?: return, intent.getStringExtra("text") ?: "")
-        Live.afterReminderShown(context, id)
+        val key = intent.getStringExtra("key") ?: return
+        fun text(name: String) = intent.getStringExtra(name).orEmpty()
+        Live.showReminder(context, key, text("title"), text("text"), text("what").ifEmpty { "show" }, text("child"))
+        Live.afterReminderShown(context, key)
     }
 }
 
@@ -89,6 +90,8 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 Live.refresh(context)
                 Background.plan(context)
+                // Die neue Fassung rechnet Timer, Erinnerungen und Widget einmal frisch aus
+                Background.now(context)
                 if (Updater.SUPPORTED) Live.showUpdated(context)
             }
         }

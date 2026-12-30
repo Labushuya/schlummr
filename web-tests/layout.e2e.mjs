@@ -29,17 +29,17 @@ async function phone([w, h, zoom], { data = true, state = 'awake', at = NOW, kv 
   await p.addInitScript(([list, conf, up, mode, nav, status, zoom]) => {
     const s = (globalThis.__fake = { recs: new Map(list.map((r) => [r.id, r])) });
     const later = (f) => setTimeout(f, 0);
-    const devices = [{ id: 'ich', name: 'Papas Handy', app: '0.4.1', seen: Date.now() }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.0', seen: Date.now() - 3 * 864e5 }];
+    const devices = [{ id: 'ich', name: 'Papas Handy', app: '0.5.0', seen: Date.now() }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: Date.now() - 3 * 864e5 }];
     globalThis.SchlummrNative = {
-      load: () => JSON.stringify({ records: [...s.recs.values()], kv: { theme: 'dark', deviceId: 'ich', seenVersion: '0.4.1', ...conf } }),
+      load: () => JSON.stringify({ records: [...s.recs.values()], kv: { theme: 'dark', deviceId: 'ich', seenVersion: '0.5.0', ...conf } }),
       put: (j) => { for (const r of JSON.parse(j)) s.recs.set(r.id, r); }, setKv: () => {}, setLive: () => {}, setBars: () => {}, haptic: () => {},
-      ready: () => later(() => globalThis.__schlummr.onInsets(status, nav, 0, 0)), systemDark: () => true, textZoom: () => zoom * 100, version: () => '0.4.1', openUrl: () => {},
+      ready: () => later(() => globalThis.__schlummr.onInsets(status, nav, 0, 0)), systemDark: () => true, textZoom: () => zoom * 100, version: () => '0.5.0', openUrl: () => {}, copy: () => {},
       updatesSupported: () => true, installAllowed: () => false, openInstallSettings: () => {}, installUpdate: () => {},
       checkUpdate: (id) => later(() => globalThis.__schlummr.resolve(id, up ? { version: '9.9.9', notes: '- Erste Neuerung mit einem etwas längeren Satz dahinter\n- Zweite Neuerung\n- Dritte Neuerung', size: 820000 } : null)),
       notificationsAllowed: () => false, requestNotifications: () => {}, exactAlarmsAllowed: () => false, openExactAlarmSettings: () => {}, batteryFree: () => false, openBatterySettings: () => {},
       canPinWidget: () => true, pinWidget: () => {}, plan: () => {}, backupState: () => JSON.stringify({ on: true, name: 'Dokumente schlummr', at: Date.now() - 9e7, error: true }), backupOff: () => {}, chooseBackupFolder: () => {}, backupNow: () => {},
       exportFile: (id) => later(() => globalThis.__schlummr.resolve(id, true)), importFile: () => {},
-      post: (id) => later(() => (mode === 'error' ? globalThis.__schlummr.reject(id, 'ConnectException') : globalThis.__schlummr.resolve(id, { status: 200, body: JSON.stringify({ v: mode === 'old' ? 1 : 2, join: mode !== 'old', server: 'x', now: Date.now() - (mode === 'old' ? 9e5 : 0), cursor: 1, changes: [], conflicts: [], devices }) }))),
+      post: (id) => later(() => (mode === 'error' || mode === 'foreign' ? globalThis.__schlummr.reject(id, mode === 'foreign' ? mode : 'ConnectException') : mode === '401' ? globalThis.__schlummr.resolve(id, { status: 401, body: '' }) : globalThis.__schlummr.resolve(id, { status: 200, body: JSON.stringify({ v: 2, join: mode !== 'old', server: 'x', version: mode === 'old' ? '' : '0.5.0', built: Date.now() - (mode === 'tired' ? 140 : 9) * 864e5, saved: Date.now() - (mode === 'tired' ? 9 : 0.4) * 864e5, free: mode === 'tired' ? 312 : 14200, low: mode === 'tired', now: Date.now() - (mode === 'old' ? 9e5 : 0), cursor: 1, changes: [], conflicts: [], devices }) }))),
     };
   }, [recs, kv, update, sync, NAV, STATUS, zoom]);
   // Wie textZoom in Android: Nur die Schrift wächst, alle anderen Maße bleiben
@@ -160,12 +160,12 @@ async function check(p, screen, name) {
 }
 const close = async (p) => { await p.locator('.sheet-head').getByLabel('Schließen').click(); await p.clock.runFor(100); };
 const ev = (id, type, ago, data, p = {}) => ({ id, kind: 'event', child: 'kind-1', type, start: NOW - ago, end: NOW - ago, data, note: '', by: 'ich', updatedAt: NOW - ago, ...p });
-const on = { syncUrl: 'http://192.0.2.10:8787', syncToken: TOKEN, deviceName: 'Papas Handy', syncedAt: NOW, devices: [{ id: 'ich', name: 'Papas Handy', app: '0.4.1', seen: NOW }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.0', seen: NOW - 3 * DAY }] };
-const long = 'In der Trage eingeschlafen, vorher sehr unruhig und mehrfach aufgewacht';
+const on = { syncUrl: 'http://192.0.2.10:8787', syncToken: TOKEN, deviceName: 'Papas Handy', syncedAt: NOW, devices: [{ id: 'ich', name: 'Papas Handy', app: '0.5.0', seen: NOW }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: NOW - 3 * DAY }] };
+const note = 'In der Trage eingeschlafen, vorher sehr unruhig und mehrfach aufgewacht';
 const extra = [
-  ev('g1', 'growth', 40 * DAY, { g: 4080, mm: 530, head: 371 }), ev('g2', 'growth', 9 * DAY, { g: 5110, mm: 570 }), ev('g3', 'growth', 5 * 36e5, { g: 5420, mm: 585, head: 392 }, { by: 'zwei', note: long }),
-  ev('p1', 'pump', 2 * 36e5, { ml: 120, side: 'B' }, { by: 'zwei' }), ev('p2', 'pump', DAY, { ml: 480, side: 'L' }), ev('s1', 'solid', 4 * 36e5, { food: 'Pastinake mit Kartoffel und etwas Rapsöl', amount: 'taste' }, { note: long }),
-  ev('d1', 'diaper', 3 * 36e5, { wet: true, dirty: true, color: 'pale', texture: 'liquid' }, { by: 'zwei', note: long }),
+  ev('g1', 'growth', 40 * DAY, { g: 4080, mm: 530, head: 371 }), ev('g2', 'growth', 9 * DAY, { g: 5110, mm: 570 }), ev('g3', 'growth', 5 * 36e5, { g: 5420, mm: 585, head: 392 }, { by: 'zwei', note: note }),
+  ev('p1', 'pump', 2 * 36e5, { ml: 120, side: 'B' }, { by: 'zwei' }), ev('p2', 'pump', DAY, { ml: 480, side: 'L' }), ev('s1', 'solid', 4 * 36e5, { food: 'Pastinake mit Kartoffel und etwas Rapsöl', amount: 'taste' }, { note: note }),
+  ev('d1', 'diaper', 3 * 36e5, { wet: true, dirty: true, color: 'pale', texture: 'liquid' }, { by: 'zwei', note: note }),
 ];
 
 for (const screen of SCREENS) {
@@ -216,7 +216,7 @@ for (const screen of SCREENS) {
   // Einstellungen und alle Blätter darin
   await p.getByLabel(/^Einstellungen/).click();
   await check(p, screen, 'Einstellungen');
-  for (const n of ['Weiteres Kind', 'Zwei Handys', 'Erinnerungen', 'Aussehen', 'Automatisch sichern', 'Version 0.4.1', 'Was ist neu?']) {
+  for (const n of ['Weiteres Kind', 'Zwei Handys', 'Erinnerungen', 'Aussehen', 'Automatisch sichern', 'Version 0.5.0', 'Was ist neu?']) {
     await p.locator('.group').getByText(n, { exact: true }).click();
     await check(p, screen, `Einstellungen, ${n}`);
     if (n === 'Zwei Handys') {
@@ -228,24 +228,50 @@ for (const screen of SCREENS) {
     await close(p);
   }
   await p.close();
-  for (const mode of ['error', 'old']) {
-    p = await phone(screen, { kv: on, sync: mode });
+  const long = { error: 'Server weg', old: 'alter Server und falsche Uhr', tired: 'Server braucht Pflege', foreign: 'fremdes WLAN', 401: 'ausgesperrt' };
+  for (const mode of ['error', 'old', 'tired', 'foreign', '401']) {
+    p = await phone(screen, { kv: { ...on, syncSealed: mode !== 'old', syncedAt: mode === 'error' || mode === 'foreign' ? NOW - 40 * 36e5 : NOW }, sync: mode });
+    await check(p, screen, `Heute, ${long[mode]}`);
+    await p.locator('.ask').getByText(/Was tun|Mehr dazu/).click();
+    await check(p, screen, `Hinweis, ${long[mode]}`);
+    await close(p);
     await p.getByLabel(/^Einstellungen/).click();
     await p.locator('.group').getByText('Zwei Handys').click();
-    await check(p, screen, `Zwei Handys, ${mode === 'old' ? 'alter Server und falsche Uhr' : 'Server weg'}`);
+    await check(p, screen, `Zwei Handys, ${long[mode]}`);
     await p.close();
   }
+  p = await phone(screen, { kv: { ...on, syncSealed: true } });
+  await p.getByLabel(/^Einstellungen/).click();
+  await p.locator('.group').getByText('Zwei Handys').click();
+  await p.locator('button.device').click();
+  await p.getByText(/^Verloren oder/).click();
+  await check(p, screen, 'Blatt Handy aussperren');
+  await p.close();
+
+  // Geschwister und vergessene Timer
+  const kids = [{ id: 'kind-3', kind: 'child', name: 'Maximilian-Alexander', birth: '2024-07-10', palette: 'pflaume', updatedAt: 6 }, { id: 'kind-4', kind: 'child', name: 'Krümel', birth: '2027-03-05', updatedAt: 7 }];
+  p = await phone(screen, { more: [...kids, ev('k1', 'sleep', 6 * 36e5, {}, { child: 'kind-3', end: null })], kv: { ...on, currentChild: 'kind-1', feedHours: 3 } });
+  await check(p, screen, 'Heute mit Geschwistern');
+  await p.locator('.kids').getByText('Maximilian-Alexander').click();
+  await check(p, screen, 'Heute, vergessener Timer');
+  await p.getByRole('button', { name: 'Nein, Ende eintragen' }).click();
+  await check(p, screen, 'Schlaf beenden');
+  await close(p);
+  await p.getByLabel(/^Einstellungen/).click();
+  await p.locator('.group').getByText('Erinnerungen', { exact: true }).click();
+  await check(p, screen, 'Erinnerungen mit Geschwistern');
+  await p.close();
 
   // Zustände der Startseite
   const twin = { id: 'kind-2', kind: 'child', name: 'Mila', birth: '2026-10-08', updatedAt: 5 };
   p = await phone(screen, { more: [twin], kv: { ...on, currentChild: 'kind-1' } });
   await check(p, screen, 'Rückfrage doppeltes Kind');
   await p.close();
-  p = await phone(screen, { more: [ev('x1', 'diaper', 6e4, { wet: true, dirty: false }), ev('x2', 'diaper', 2 * 6e4, { wet: false, dirty: true }, { by: 'zwei', note: long })], kv: on });
+  p = await phone(screen, { more: [ev('x1', 'diaper', 6e4, { wet: true, dirty: false }), ev('x2', 'diaper', 2 * 6e4, { wet: false, dirty: true }, { by: 'zwei', note: note })], kv: on });
   await check(p, screen, 'Rückfrage doppelter Eintrag');
   await p.close();
   const b = ev('c1', 'bottle', 26 * 36e5, { ml: 150, what: 'mumi' }, { updatedAt: NOW - 100 });
-  p = await phone(screen, { more: [b], kv: { ...on, clashes: [{ id: 'c1', at: NOW - 100, mine: b, theirs: { ...b, data: { ml: 60, what: 'pre' }, note: long } }] } });
+  p = await phone(screen, { more: [b], kv: { ...on, clashes: [{ id: 'c1', at: NOW - 100, mine: b, theirs: { ...b, data: { ml: 60, what: 'pre' }, note: note } }] } });
   await check(p, screen, 'Rückfrage zwei Stände');
   await p.close();
   p = await phone(screen, { state: 'asleep', at: Date.parse('2026-12-25T13:40:00+01:00'), kv: { theme: 'light' } });

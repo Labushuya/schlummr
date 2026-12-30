@@ -15,7 +15,7 @@ export const hooks = {
   /** @type {(recs:any[])=>void} */ onRecords: () => {},
   /** @type {()=>boolean} */ onBack: () => false,
   /** @type {()=>void} */ onResume: () => {},
-  /** @type {(what:string)=>void} */ onShortcut: () => {},
+  /** @type {(what:string, child:string)=>void} */ onShortcut: () => {},
   /** @type {(url:string, token:string)=>void} */ onInvite: () => {},
   /** @type {(dark:boolean)=>void} */ onSystemDark: () => {},
   /** @type {(percent:number)=>void} */ onUpdateProgress: () => {},
@@ -26,7 +26,7 @@ w.__schlummr = {
   onRecords: (/** @type {any[]} */ recs) => hooks.onRecords(recs),
   onBack: () => hooks.onBack(),
   onResume: () => hooks.onResume(),
-  onShortcut: (/** @type {string} */ what) => hooks.onShortcut(what),
+  onShortcut: (/** @type {string} */ what, /** @type {string} */ child) => hooks.onShortcut(what, child),
   onInvite: (/** @type {string} */ url, /** @type {string} */ token) => hooks.onInvite(url, token),
   onSystemDark: (/** @type {boolean} */ dark) => hooks.onSystemDark(dark),
   onUpdateProgress: (/** @type {number} */ percent) => hooks.onUpdateProgress(percent),
@@ -143,17 +143,30 @@ export function importFile() {
   });
 }
 
-/** @param {string} url @param {string} token @param {any} body @returns {Promise<any>} */
-export async function postJson(url, token, body) {
+/**
+ * Anfrage an den Abgleich-Server. Verschlüsselt verlässt der Zugangsschlüssel das Handy nicht, und eine Antwort zählt nur, wenn
+ * der Absender ihn kennt. Fehler heißen wie der HTTP-Status, „foreign“ (nicht unser Server) oder wie die Ausnahme im Netzwerk.
+ * @param {string} url @param {string} token @param {any} body @param {boolean} sealed @returns {Promise<any>}
+ */
+export async function post(url, token, body, sealed) {
   const text = JSON.stringify(body);
   if (N) {
-    const r = await call((id) => N.post(id, url, token, text));
+    const r = await call((id) => N.post(id, url, token, text, sealed));
     if (r.status !== 200) throw new Error(String(r.status));
     return JSON.parse(r.body);
   }
-  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: text });
+  if (!sealed) {
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: text });
+    if (!r.ok) throw new Error(String(r.status));
+    return r.json();
+  }
+  const { NONE, open, seal } = await import('./seal.js');
+  const data = await seal(token, 'c2s', NONE, text);
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: /** @type {any} */ (data) });
   if (!r.ok) throw new Error(String(r.status));
-  return r.json();
+  const answer = await open(token, 's2c', data.slice(0, 16), new Uint8Array(await r.arrayBuffer()));
+  if (answer == null) throw new Error('foreign');
+  return JSON.parse(answer);
 }
 
 const media = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
@@ -199,6 +212,8 @@ export const checkUpdate = () => (N ? call((id) => N.checkUpdate(id)) : Promise.
 export const installUpdate = () => (N ? call((id) => N.installUpdate(id)) : Promise.reject(new Error('offline')));
 export const installAllowed = () => (N ? !!N.installAllowed() : false);
 export const openInstallSettings = () => N?.openInstallSettings();
+/** Text in die Zwischenablage. @param {string} text */
+export const copy = (text) => (N ? N.copy(text) : navigator.clipboard?.writeText(text));
 export const haptic = () => (N ? N.haptic() : undefined);
 /** @param {string} url */
 export function openUrl(url) {

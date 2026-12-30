@@ -33,6 +33,7 @@ const LINE = {
   table: html`<rect x="4" y="5" width="16" height="14" rx="1.800"/><path d="M4 10h16M4 14.500h16M10 5v14"/>`,
   news: html`<path d="M5 4.500h10.500V19.500H7a2 2 0 0 1-2-2v-13ZM15.500 9H19v8.500a2 2 0 0 1-2 2h-1.500M8 8.500h4.500M8 12h4.500M8 15.500h3"/>`,
   code: html`<path d="M8.500 7 3.500 12l5 5M15.500 7l5 5-5 5"/>`,
+  lock: html`<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.300v2"/>`,
   update: html`<path d="M12 4v11M7.5 10.8 12 15.3l4.5-4.5M5 19.5h14"/>`,
 };
 

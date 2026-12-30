@@ -18,6 +18,15 @@ export const DEFAULTS = {
   remindSleep: true,
   leadMin: 10,
   feedHours: 0,
+  /** Auch nachts ans Trinken erinnern. */
+  feedNight: true,
+  /** Nachfragen, wenn ein Timer ungewöhnlich lange läuft. */
+  remindLong: true,
+  /** Bei Geschwistern: für wen erinnert wird. Ohne Angabe entscheidet das Alter, siehe wants() in live.js */
+  sleepFor: /** @type {Record<string, boolean>} */ ({}),
+  feedFor: /** @type {Record<string, boolean>} */ ({}),
+  /** Timer, zu denen schon jemand „läuft noch“ gesagt hat, und bis wann das gilt. */
+  stillGoing: /** @type {Record<string, number>} */ ({}),
   bottleMl: 90,
   bottleKind: 'pre',
   autoUpdate: true,
@@ -32,6 +41,15 @@ export const DEFAULTS = {
   syncBackground: true,
   /** Kennung des Servers. Wechselt sie, wurde er neu aufgesetzt. */
   syncServer: '',
+  /** Hat dieser Server schon einmal verschlüsselt geantwortet, geht nichts mehr unverschlüsselt heraus. */
+  syncSealed: false,
+  /** Neuer Zugangsschlüssel, dessen Bestätigung noch aussteht. */
+  syncTokenNext: '',
+  /** Was der Server zuletzt über sich gesagt hat. @type {null|{version:string, built:number, saved:number, free:number, low:boolean, join:boolean, merge:boolean}} */
+  server: null,
+  /** Hinweise zum Server auf diesem Handy zeigen, und bis wann welcher schweigt. */
+  serverHints: true,
+  serverSnooze: /** @type {Record<string, number>} */ ({}),
   deviceId: '',
   deviceName: '',
   /** Alle Handys am selben Server. @type {{id:string, name:string, app:string, seen:number}[]} */
@@ -42,7 +60,7 @@ export const DEFAULTS = {
 /** @typedef {typeof DEFAULTS} Settings */
 
 /** Nur diese Schlüssel hängen am Gerät und wandern nicht in die Sicherung. */
-const DEVICE_ONLY = ['syncToken', 'syncUrl', 'syncCursor', 'syncedAt', 'syncBackground', 'syncServer', 'deviceId', 'deviceName', 'devices', 'clashes', 'updateCheckedAt', 'update', 'seenVersion'];
+const DEVICE_ONLY = ['syncToken', 'syncTokenNext', 'syncSealed', 'server', 'serverHints', 'serverSnooze', 'stillGoing', 'syncUrl', 'syncCursor', 'syncedAt', 'syncBackground', 'syncServer', 'deviceId', 'deviceName', 'devices', 'clashes', 'updateCheckedAt', 'update', 'seenVersion'];
 
 /** Sprache zwischen App und Server. Ältere Server kennen nur „der Neuere gewinnt“. */
 export const PROTOCOL = 2;
@@ -60,8 +78,6 @@ export class Store {
     /** @type {Settings} */ this.settings = { ...DEFAULTS };
     /** @type {Set<string>} */ this.dirty = new Set();
     /** Letzter gemeinsamer Stand der noch nicht gesendeten Einträge. @type {Record<string, any>} */ this.base = {};
-    /** Spricht der Server dieselbe Sprache? */ this.serverOld = false;
-    /** Kennt der Server die Einladungsseite für den QR-Code? */ this.serverJoin = false;
     /** Um so viel geht die Uhr dieses Handys vor. */ this.clockOff = 0;
     /** @type {Set<() => void>} */ this.listeners = new Set();
     this.version = 0;
@@ -69,6 +85,8 @@ export class Store {
     this.syncError = '';
     /** @type {Event[]} */ this._events = [];
     this._eventsVersion = -1;
+    /** @type {Child[]} */ this._children = [];
+    this._childrenVersion = -1;
   }
 
   load() {
@@ -98,7 +116,11 @@ export class Store {
   // ---- Lesen
   /** @returns {Child[]} */
   get children() {
-    return [...this.records.values()].filter((r) => r.kind === 'child' && !r.deleted && validRecord(r)).sort((a, b) => (a.birth < b.birth ? -1 : 1));
+    if (this._childrenVersion !== this.version) {
+      this._children = [...this.records.values()].filter((r) => r.kind === 'child' && !r.deleted && validRecord(r)).sort((a, b) => (a.birth < b.birth ? -1 : 1));
+      this._childrenVersion = this.version;
+    }
+    return this._children;
   }
   /** @returns {Child|null} */
   get child() {
@@ -356,8 +378,43 @@ export class Store {
     clearTimeout(this._syncTimer);
     this._syncTimer = setTimeout(() => this.sync(), delay);
   }
+  /** Fragt den Server, verschlüsselt sobald er es kann. @param {any} body @returns {Promise<{res:any, sealed:boolean}>} */
+  async ask(body) {
+    const { syncUrl, syncToken, syncTokenNext, syncSealed } = this.settings;
+    const base = syncUrl.replace(/\/+$/, '');
+    try {
+      return { res: await native.post(`${base}/sealed`, syncToken, { op: 'sync', ...body }, true), sealed: true };
+    } catch (e) {
+      const why = /** @type {any} */ (e)?.message;
+      if (why === '401' && syncTokenNext) {
+        // Der neue Schlüssel gilt schon, nur die Bestätigung kam nicht an
+        const res = await native.post(`${base}/sealed`, syncTokenNext, { op: 'sync', ...body }, true);
+        this.set({ syncToken: syncTokenNext, syncTokenNext: '' });
+        return { res, sealed: true };
+      }
+      if (why !== '404') throw e;
+      // Ein Server vor 0.5.0. Hat er schon einmal verschlüsselt geantwortet, ist das hier nicht unserer.
+      if (syncSealed) throw new Error('foreign');
+    }
+    return { res: await native.post(`${base}/sync`, syncToken, body, false), sealed: false };
+  }
+  /** Verlorenes Handy aussperren: Ab jetzt gilt ein neuer Schlüssel, die anderen Handys scannen den QR-Code neu. @param {string} id */
+  async lockOut(id) {
+    // Erst merken, dann senden: Geht nur die Antwort verloren, findet der nächste Abgleich den neuen Schlüssel trotzdem
+    const token = this.settings.syncTokenNext || uid() + uid();
+    this.set({ syncTokenNext: token });
+    const res = await native.post(`${this.settings.syncUrl.replace(/\/+$/, '')}/sealed`, this.settings.syncToken, { op: 'lock', token, drop: id }, true);
+    if (res.error) throw new Error(res.error);
+    this.set({ syncToken: token, syncTokenNext: '', devices: res.devices });
+  }
+  /** Nicht mehr benutztes Handy aus der Liste nehmen. @param {string} id */
+  async forget(id) {
+    const res = await native.post(`${this.settings.syncUrl.replace(/\/+$/, '')}/sealed`, this.settings.syncToken, { op: 'forget', drop: id }, true);
+    if (res.error) throw new Error(res.error);
+    this.set({ devices: res.devices });
+  }
   async sync() {
-    const { syncUrl, syncToken } = this.settings;
+    const { syncUrl } = this.settings;
     if (!syncUrl) return;
     if (this.syncState === 'busy') {
       this._again = true;
@@ -370,13 +427,13 @@ export class Store {
     const cursor = this.settings.syncCursor;
     const device = { id: this.settings.deviceId, name: this.settings.deviceName, app: native.appVersion() };
     try {
-      const res = await native.postJson(`${syncUrl.replace(/\/+$/, '')}/sync`, syncToken, { v: PROTOCOL, cursor, changes: sent, bases, device });
+      const { res, sealed } = await this.ask({ v: PROTOCOL, cursor, changes: sent, bases, device });
       if (syncUrl !== this.settings.syncUrl) return;
+      if (res.error) throw new Error(res.error);
       this.syncState = 'idle';
       this.syncError = '';
+      this._healed = false;
       this.take(sent, res);
-      this.serverOld = res.v !== PROTOCOL;
-      this.serverJoin = !!res.join;
       this.clockOff = res.now ? this.now() - res.now : 0;
       // Server neu aufgesetzt oder aus einer alten Sicherung: Er bekommt alles noch einmal
       const reset = res.cursor < cursor || (!!res.server && !!this.settings.syncServer && res.server !== this.settings.syncServer);
@@ -386,17 +443,20 @@ export class Store {
         this.saveDirty();
         this._again = true;
       }
-      this.set({ syncCursor: reset ? 0 : res.cursor, syncedAt: this.now(), syncServer: res.server ?? '', devices: res.devices ?? [] });
+      this.set({ syncCursor: reset ? 0 : res.cursor, syncedAt: this.now(), syncServer: res.server ?? '', devices: res.devices ?? [], syncSealed: sealed || this.settings.syncSealed,
+        server: { version: res.version ?? '', built: res.built ?? 0, saved: res.saved ?? 0, free: res.free ?? 0, low: !!res.low, join: !!res.join, merge: res.v === PROTOCOL } });
       if (res.changes.length || res.conflicts?.length) this.reconcile();
     } catch (e) {
       if (syncUrl !== this.settings.syncUrl) return;
       this.syncState = 'error';
       this.syncError = String(/** @type {any} */ (e)?.message ?? e);
+      // Der Server hat seine Datenbank gerade erneuert: gleich noch einmal, dann bekommt er alles
+      if (this.syncError === 'database' && !this._healed) this._again = this._healed = true;
       this.emit();
     }
     if (this._again) {
       this._again = false;
-      this.scheduleSync(50);
+      this.scheduleSync(this.syncState === 'error' ? 2000 : 50);
     }
   }
   /** Antwort des Servers einarbeiten. @param {any[]} sent @param {{changes:any[], conflicts?:any[]}} res */
@@ -440,8 +500,7 @@ export class Store {
     this.base = {};
     native.setKv('dirty', [...this.dirty]);
     native.setKv('base', {});
-    this.set({ syncUrl: url.trim(), syncToken: token.trim(), syncCursor: 0, syncedAt: 0, syncServer: '', devices: [], clashes: [] });
-    this.serverOld = false;
+    this.set({ syncUrl: url.trim(), syncToken: token.trim(), syncCursor: 0, syncedAt: 0, syncServer: '', syncSealed: false, syncTokenNext: '', server: null, serverSnooze: {}, devices: [], clashes: [] });
     this.clockOff = 0;
     native.plan();
     this.syncState = url.trim() ? 'idle' : 'off';

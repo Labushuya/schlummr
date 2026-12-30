@@ -17,7 +17,8 @@
 - **Schnell eintragen und korrigieren:** Schlaf, Stillen, Flasche, Brei, Abpumpen und Windeln mit ein bis zwei Tipps
 - **Schlafprognose nach Wochenalter:** Richtwerte bis drei Jahre, angepasst an die letzten 14 Tage
 - **Für die Nacht:** Rotlicht, große Tasten, laufende Timer auf dem Sperrbildschirm
-- **Zu zweit:** Zwei Handys gleichen sich über einen eigenen Server zu Hause ab
+- **Geschwister:** alle Kinder auf einen Blick, Timer und Erinnerungen für jedes
+- **Zu zweit:** Zwei Handys gleichen sich verschlüsselt über einen eigenen Server zu Hause ab
 
 | Heute | Schlaf läuft | Uhrzeit ändern |
 |---|---|---|
@@ -42,9 +43,9 @@ Der Server läuft auf jedem Gerät mit Docker, zum Beispiel einem Raspberry Pi:
 
 Auf dem ersten Handy unter Einstellungen, Zwei Handys die Adresse `http://<IP>:8787` und den Schlüssel aus `.env` eintragen. Das zweite Handy scannt dort den QR-Code.
 
-Server aktualisieren: `git pull && docker compose up -d --build`
+Danach läuft der Server von selbst: Er startet mit dem Gerät, sichert sich täglich und repariert eine beschädigte Datenbank. Braucht er ein Update oder wird der Speicher knapp, sagt die App Bescheid und zeigt die Befehle.
 
-Die Verbindung ist unverschlüsselt und nur fürs eigene WLAN gedacht. Den Port nicht ins Internet freigeben.
+Der Server ist fürs eigene WLAN gedacht. Den Port nicht ins Internet freigeben.
 
 ## Datenschutz
 

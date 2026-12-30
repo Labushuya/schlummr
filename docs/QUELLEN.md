@@ -16,6 +16,8 @@ Die Tabellen stehen in `assets/web/js/rhythm.js` (`ANCHORS`, `NAPS`, `TOTAL`). Z
 ## Eigene Annahmen ohne Quelle
 
 - Übliche Bettzeit nach Alter (22 Uhr bei Neugeborenen bis etwa 19:30 mit sechs Monaten)
+- Nachfrage bei vergessenen Timern: Schlaf am Tag nach 5, nachts nach 14 Stunden, Stillen nach 90 Minuten
+- Ans Trinken wird mit Geschwistern von selbst nur im ersten Lebensjahr erinnert
 - Dauer eines Nickerchens, aus Tagschlaf geteilt durch Anzahl abgeleitet
 - Erste Wachphase am Tag 10 % kürzer, letzte vor der Nacht 12 % länger (erst ab 12 Wochen)
 - Nach einem Nickerchen unter drei Vierteln eines Zyklus wird die nächste Wachphase 15 % kürzer angesetzt

@@ -19,6 +19,8 @@ Vor größeren Änderungen `docs/KONZEPT.md` lesen, bei Zahlen `docs/QUELLEN.md`
 - Ohne sichtbare App rechnet `js/background.js` (Kotlin-Seite: `Background.kt`) mit denselben Modulen. Neue Logik gehört in die Module, nicht nach Kotlin.
 - `Bridge.kt` und `js/native.js` sind zwei Seiten derselben Schnittstelle, `web-tests/bridge.test.mjs` prüft das.
 - Verschiedene Stände: `js/merge.js` führt je Feld zusammen, `sync-server/server.py` erkennt Abweichungen über `bases`. Gleiches Protokoll (`PROTOCOL`) auf beiden Seiten, ältere Apps und Server müssen weiter funktionieren.
+- Verschlüsselung gibt es dreimal: `sync-server/server.py` (Klasse `Seal`), `Seal.kt`, `js/seal.js`. Immer alle ändern, `web-tests/seal.json` hält sie zusammen.
+- Ändert sich der Server, steigen `VERSION` in `server.py` und `SERVER` in `js/server.js` gemeinsam auf die neue App-Version. Nur dann fordert die App zum Server-Update auf.
 - `Edits.kt` spiegelt die Timer-Logik aus `js/store.js` für Tasten in Benachrichtigungen. Immer beide ändern.
 - Farben stehen nur in `app.css`: `data-palette` (violett, pflaume, je Kind) mal `data-theme` (dark, light, red). Jede Eintragsart hat überall dieselbe `data-tone`-Farbe und dasselbe Symbol aus `ui/icons.js`.
 - Der Updater liegt nur in `app/src/github`. Die Play-Variante darf keine Pakete installieren.

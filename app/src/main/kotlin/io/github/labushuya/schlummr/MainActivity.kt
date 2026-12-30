@@ -28,7 +28,7 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var bridge: Bridge
     private var uiReady = false
-    private var pendingShortcut: String? = null
+    private var pendingShortcut: Pair<String, String>? = null
     private var pendingInvite: Pair<String, String>? = null
     private var insets = "0,0,0,0"
 
@@ -97,7 +97,8 @@ class MainActivity : Activity() {
             return
         }
         if (intent.action != ACTION_SHORTCUT) return
-        pendingShortcut = intent.getStringExtra("what")?.takeIf { it in SHORTCUTS }
+        val what = intent.getStringExtra("what")?.takeIf { it in SHORTCUTS } ?: return
+        pendingShortcut = what to intent.getStringExtra("child").orEmpty()
     }
 
     /** Einladung vom anderen Handy. Verbunden wird erst, wenn jemand in der App zustimmt. */
@@ -113,10 +114,10 @@ class MainActivity : Activity() {
             pendingInvite = null
             js("window.__schlummr.onInvite(${JSONObject.quote(url)},${JSONObject.quote(token)})")
         }
-        val what = pendingShortcut ?: return
+        val (what, child) = pendingShortcut ?: return
         if (!uiReady) return
         pendingShortcut = null
-        js("window.__schlummr.onShortcut(${JSONObject.quote(what)})")
+        js("window.__schlummr.onShortcut(${JSONObject.quote(what)},${JSONObject.quote(child)})")
     }
 
     /** Die Oberfläche steht. */
@@ -216,7 +217,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val ACTION_SHORTCUT = "io.github.labushuya.schlummr.SHORTCUT"
-        private val SHORTCUTS = setOf("sleep", "feed", "diaper")
+        private val SHORTCUTS = setOf("show", "sleep", "feed", "diaper")
         private var current: WeakReference<MainActivity>? = null
 
         /** Änderungen aus Benachrichtigungen an die offene Oberfläche geben. */

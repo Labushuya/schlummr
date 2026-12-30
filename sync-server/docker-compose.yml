@@ -10,5 +10,18 @@ services:
       SCHLUMMR_TOKEN: ${SCHLUMMR_TOKEN:?SCHLUMMR_TOKEN in .env setzen}
     volumes:
       - schlummr-data:/data
+    # Nur was der Server wirklich braucht: schreiben darf er allein in /data
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: "3"
 volumes:
   schlummr-data:

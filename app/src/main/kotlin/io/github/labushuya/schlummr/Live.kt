@@ -29,8 +29,11 @@ object Live {
     private const val NOTE_FEED = 102
     private const val NOTE_REMINDER = 200
     private const val NOTE_UPDATED = 300
-    private val REMINDER_IDS = intArrayOf(1, 2)
     private const val KEY = "live"
+
+    /** Was gerade angezeigt wird und welche Alarme gestellt sind, um Überzähliges wieder wegzunehmen. */
+    private const val SHOWN = "liveShown"
+    private const val ALARMS = "liveAlarms"
 
     /** Neuen Zustand merken und herstellen. */
     @Synchronized
@@ -49,28 +52,37 @@ object Live {
     private fun render(context: Context, live: JSONObject) {
         ensureChannels(context)
         val nm = context.getSystemService(NotificationManager::class.java)
+        // Bis 0.4.1 trugen die Benachrichtigungen noch kein Kind
+        if (Db.get(context).getKv(SHOWN) == null) for (id in listOf(NOTE_SLEEP, NOTE_FEED)) nm.cancel(id)
         val timers = live.optJSONArray("timers") ?: JSONArray()
-        var sleep = false
-        var feed = false
+        // Je Kind höchstens ein Schlaf- und ein Stilltimer
+        val shown = HashSet<String>()
         for (i in 0 until timers.length()) {
             val t = timers.getJSONObject(i)
-            if (t.optString("kind") == "sleep") {
-                sleep = true
-                nm.notify(NOTE_SLEEP, timerNote(context, t, isSleep = true))
-            } else {
-                feed = true
-                nm.notify(NOTE_FEED, timerNote(context, t, isSleep = false))
-            }
+            val isSleep = t.optString("kind") == "sleep"
+            val note = if (isSleep) NOTE_SLEEP else NOTE_FEED
+            nm.notify(t.optString("child"), note, timerNote(context, t, isSleep))
+            shown += "$note|${t.optString("child")}"
         }
-        if (!sleep) nm.cancel(NOTE_SLEEP)
-        if (!feed) nm.cancel(NOTE_FEED)
+        for (old in remembered(context, SHOWN) - shown) nm.cancel(old.substringAfter('|'), old.substringBefore('|').toInt())
+        remember(context, SHOWN, shown)
         schedule(context, live.optJSONArray("reminders") ?: JSONArray())
         TodayWidget.update(context, live.optJSONObject("widget"))
+    }
+
+    private fun remembered(context: Context, key: String): Set<String> {
+        val list = Db.get(context).getKv(key)?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return emptySet()
+        return (0 until list.length()).mapTo(HashSet()) { list.getString(it) }
+    }
+
+    private fun remember(context: Context, key: String, now: Set<String>) {
+        if (now != remembered(context, key) || Db.get(context).getKv(key) == null) Db.get(context).setKv(key, JSONArray(now.toList()).toString())
     }
 
     private fun timerNote(context: Context, t: JSONObject, isSleep: Boolean): Notification {
         val running = t.optBoolean("running", true)
         val id = t.getString("id")
+        val child = t.optString("child")
         val b = Notification.Builder(context, CHANNEL_TIMER)
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(context.getColor(R.color.sleep))
@@ -80,7 +92,7 @@ object Live {
             .setOnlyAlertOnce(true)
             .setShowWhen(running)
             .setUsesChronometer(running)
-            .setContentIntent(open(context, null))
+            .setContentIntent(open(context, "show", child))
         if (running) b.setWhen(t.getLong("base"))
         if (Build.VERSION.SDK_INT >= 31) {
             b.setCategory(Notification.CATEGORY_STOPWATCH)
@@ -96,41 +108,36 @@ object Live {
 
     private fun action(context: Context, label: Int, action: String, id: String): Notification.Action {
         val intent = Intent(context, ActionReceiver::class.java).setAction(action).putExtra("id", id)
-        val pi = PendingIntent.getBroadcast(context, action.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val pi = PendingIntent.getBroadcast(context, "$action $id".hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_stat), context.getString(label), pi).build()
     }
 
-    /** App öffnen, optional gleich mit einer Aktion (sleep, feed, diaper). */
-    fun open(context: Context, what: String?): PendingIntent {
+    /** App öffnen, optional gleich mit einer Aktion (show, sleep, feed, diaper) für ein bestimmtes Kind. */
+    fun open(context: Context, what: String?, child: String = ""): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
             .setAction(if (what == null) Intent.ACTION_MAIN else MainActivity.ACTION_SHORTCUT)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (what != null) intent.putExtra("what", what)
-        return PendingIntent.getActivity(context, (what ?: "open").hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        if (what != null) intent.putExtra("what", what).putExtra("child", child)
+        return PendingIntent.getActivity(context, "${what ?: "open"} $child".hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
+
+    private fun alarm(context: Context, key: String) = Intent(context, ReminderReceiver::class.java).setAction("reminder.$key").putExtra("key", key)
 
     @SuppressLint("MissingPermission")
     private fun schedule(context: Context, reminders: JSONArray) {
         val am = context.getSystemService(AlarmManager::class.java)
         val now = System.currentTimeMillis()
-        for (id in REMINDER_IDS) {
-            var r: JSONObject? = null
-            for (i in 0 until reminders.length()) {
-                val x = reminders.getJSONObject(i)
-                if (x.optInt("id") == id) r = x
-            }
-            val intent = Intent(context, ReminderReceiver::class.java).setAction("reminder.$id").putExtra("id", id)
-            if (r == null) {
-                PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)?.let {
-                    am.cancel(it)
-                    it.cancel()
-                }
-                continue
-            }
+        val wanted = HashSet<String>()
+        for (i in 0 until reminders.length()) {
+            val r = reminders.getJSONObject(i)
+            val key = r.optString("key")
+            if (key.isEmpty()) continue
+            wanted += key
             // Schon fällig: Der Alarm hat ausgelöst oder kommt gleich, also nichts anfassen.
             if (r.optLong("at") <= now) continue
-            intent.putExtra("title", r.optString("title")).putExtra("text", r.optString("text"))
-            val pi = PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val intent = alarm(context, key)
+            for (k in listOf("title", "text", "child", "what")) intent.putExtra(k, r.optString(k))
+            val pi = PendingIntent.getBroadcast(context, key.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val at = r.getLong("at")
             // Ohne die Freigabe „Wecker und Erinnerungen“ darf Android etwas später auslösen.
             if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
@@ -139,9 +146,16 @@ object Live {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
             }
         }
+        for (key in remembered(context, ALARMS) - wanted) {
+            PendingIntent.getBroadcast(context, key.hashCode(), alarm(context, key), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)?.let {
+                am.cancel(it)
+                it.cancel()
+            }
+        }
+        remember(context, ALARMS, wanted)
     }
 
-    fun showReminder(context: Context, id: Int, title: String, text: String) {
+    fun showReminder(context: Context, key: String, title: String, text: String, what: String, child: String) {
         ensureChannels(context)
         val note = Notification.Builder(context, CHANNEL_REMINDER)
             .setSmallIcon(R.drawable.ic_stat)
@@ -150,9 +164,9 @@ object Live {
             .setContentText(text)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
-            .setContentIntent(open(context, if (id == 2) "feed" else null))
+            .setContentIntent(open(context, what, child))
             .build()
-        context.getSystemService(NotificationManager::class.java).notify(NOTE_REMINDER + id, note)
+        context.getSystemService(NotificationManager::class.java).notify(key, NOTE_REMINDER, note)
     }
 
     /** Beim Aktualisieren schließt Android die App. Dieser Hinweis führt zurück. */
@@ -171,10 +185,14 @@ object Live {
 
     fun clearUpdated(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(NOTE_UPDATED)
 
-    /** Läuft gerade ein Schlaf, seine Kennung. */
+    /** Läuft beim Kind im Widget gerade ein Schlaf, seine Kennung. */
     fun runningSleep(context: Context): String? {
+        val child = widgetChild(context) ?: return null
         val timers = current(context).optJSONArray("timers") ?: return null
-        for (i in 0 until timers.length()) if (timers.getJSONObject(i).optString("kind") == "sleep") return timers.getJSONObject(i).getString("id")
+        for (i in 0 until timers.length()) {
+            val t = timers.getJSONObject(i)
+            if (t.optString("kind") == "sleep" && t.optString("child") == child) return t.getString("id")
+        }
         return null
     }
 
@@ -192,12 +210,10 @@ object Live {
         if (rec.getString("type") == "sleep") {
             val title = context.getString(R.string.sleeping, widget.optString("name"))
             val timers = live.optJSONArray("timers") ?: JSONArray()
-            timers.put(JSONObject().put("kind", "sleep").put("id", rec.getString("id")).put("title", title).put("text", context.getString(R.string.since, clock)).put("base", start).put("running", true))
+            val child = rec.getString("child")
+            timers.put(JSONObject().put("kind", "sleep").put("id", rec.getString("id")).put("child", child).put("title", title).put("text", context.getString(R.string.since, clock)).put("base", start).put("running", true))
             live.put("timers", timers)
-            val reminders = JSONArray()
-            val old = live.optJSONArray("reminders") ?: JSONArray()
-            for (i in 0 until old.length()) if (old.getJSONObject(i).optInt("id") != 1) reminders.put(old.getJSONObject(i))
-            live.put("reminders", reminders)
+            live.put("reminders", without(live.optJSONArray("reminders"), "key", "sleep.$child"))
             widget.put("title", title).put("asleep", true).put("base", start).put("text", "")
             widget.put("note", context.getString(R.string.note_sleep, clock))
         } else {
@@ -209,21 +225,25 @@ object Live {
     @Synchronized
     fun afterSleepStopped(context: Context, rec: JSONObject) {
         val live = current(context)
-        live.put("timers", without(live.optJSONArray("timers"), rec.getString("id")))
-        val reminders = JSONArray()
-        val old = live.optJSONArray("reminders") ?: JSONArray()
-        for (i in 0 until old.length()) if (old.getJSONObject(i).optInt("id") != 1) reminders.put(old.getJSONObject(i))
+        val child = rec.getString("child")
+        val timers = live.optJSONArray("timers") ?: JSONArray()
+        val plan = (0 until timers.length()).map { timers.getJSONObject(it) }.find { it.optString("id") == rec.getString("id") }?.optJSONObject("afterWake")
+        live.put("timers", without(timers, "id", rec.getString("id")))
+        val reminders = without(without(live.optJSONArray("reminders"), "key", "sleep.$child"), "key", "long.$child")
         val end = rec.getLong("end")
-        live.optJSONObject("afterWake")?.let { a ->
+        if (plan != null) {
             val c = Calendar.getInstance().apply { timeInMillis = end }
             val minute = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
-            if (!Edits.inBand(minute, a.getInt("nightFrom"), a.getInt("nightTo"))) {
-                reminders.put(JSONObject().put("id", 1).put("at", end + a.getLong("delay")).put("title", a.getString("title")).put("text", a.getString("text")))
+            if (!Edits.inBand(minute, plan.getInt("nightFrom"), plan.getInt("nightTo"))) {
+                reminders.put(
+                    JSONObject().put("key", "sleep.$child").put("child", child).put("what", "show").put("at", end + plan.getLong("delay"))
+                        .put("title", plan.getString("title")).put("text", plan.getString("text")),
+                )
             }
         }
         live.put("reminders", reminders)
-        live.put("afterWake", JSONObject.NULL)
-        live.optJSONObject("widget")?.put("asleep", false)?.put("base", end)?.put("title", context.getString(R.string.widget_awake))?.put("text", "")
+        val widget = live.optJSONObject("widget")
+        if (widget?.optString("child") == child) widget.put("asleep", false).put("base", end).put("title", context.getString(R.string.widget_awake)).put("text", "")
         apply(context, live)
     }
 
@@ -232,7 +252,8 @@ object Live {
         val live = current(context)
         val id = rec.getString("id")
         if (!Edits.isOpen(rec)) {
-            live.put("timers", without(live.optJSONArray("timers"), id))
+            live.put("timers", without(live.optJSONArray("timers"), "id", id))
+            live.put("reminders", without(live.optJSONArray("reminders"), "key", "long.${rec.optString("child")}"))
         } else {
             val timers = live.optJSONArray("timers") ?: JSONArray()
             for (i in 0 until timers.length()) {
@@ -247,17 +268,15 @@ object Live {
     }
 
     @Synchronized
-    fun afterReminderShown(context: Context, id: Int) {
+    fun afterReminderShown(context: Context, key: String) {
         val live = current(context)
-        val rest = JSONArray()
-        val old = live.optJSONArray("reminders") ?: return
-        for (i in 0 until old.length()) if (old.getJSONObject(i).optInt("id") != id) rest.put(old.getJSONObject(i))
-        Db.get(context).setKv(KEY, live.put("reminders", rest).toString())
+        if (live.has("reminders")) Db.get(context).setKv(KEY, live.put("reminders", without(live.optJSONArray("reminders"), "key", key)).toString())
     }
 
-    private fun without(list: JSONArray?, id: String): JSONArray {
+    /** Liste ohne die Einträge, bei denen `field` diesen Wert hat. */
+    private fun without(list: JSONArray?, field: String, value: String): JSONArray {
         val out = JSONArray()
-        if (list != null) for (i in 0 until list.length()) if (list.getJSONObject(i).optString("id") != id) out.put(list.getJSONObject(i))
+        if (list != null) for (i in 0 until list.length()) if (list.getJSONObject(i).optString(field) != value) out.put(list.getJSONObject(i))
         return out
     }
 

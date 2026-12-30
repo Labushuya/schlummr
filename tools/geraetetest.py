@@ -213,7 +213,7 @@ shot("benachrichtigung")
 sh("cmd statusbar collapse")
 press_action("STOP_SLEEP", "sleep")
 until("Benachrichtigung bleibt stehen", lambda: "Mila schläft" not in notes())
-until("Keine Erinnerung geplant", lambda: "reminder.1" in sh("dumpsys alarm"))
+until("Keine Erinnerung geplant", lambda: "reminder.sleep." in sh("dumpsys alarm"))
 
 step("App zeigt den neuen Stand, auch nach einem Neustart")
 launch()
@@ -283,6 +283,8 @@ find("Abgeglichen um", 40)
 shot("verbunden")
 sh("input keyevent 4")
 kid = next(x["id"] for x in peer() if x["kind"] == "child")
+sealed = sh(f"sqlite3 /data/data/{PKG}/databases/schlummr.db \"select v from kv where k='syncSealed'\"").strip()
+assert sealed == "true", f"Der Abgleich läuft nicht verschlüsselt: {sealed!r}"
 
 step("Abgleich bei beendeter App: Schlaf vom anderen Handy erscheint als Timer")
 sh("input keyevent 3")
@@ -316,6 +318,19 @@ until("Ende kommt nicht am Server an", lambda: any(x["id"] == "f" * 24 and x.get
 before = sum(x.get("type") == "diaper" for x in peer())
 sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_DIRTY")
 until("Windel kommt nicht am Server an", lambda: sum(x.get("type") == "diaper" for x in peer()) == before + 1, 90)
+
+step("Geschwister: Timer erscheint, auch wenn gerade das andere Kind gewählt ist")
+until("App läuft noch", ended, 25)
+t = int(sh("date +%s%3N")) - 60_000
+peer([{"id": "b" * 24, "kind": "child", "name": "Ben", "birth": "2024-07-10", "updatedAt": t},
+      {"id": "c" * 24, "kind": "event", "child": "b" * 24, "type": "sleep", "start": t, "end": None, "data": {}, "note": "", "by": "zwei", "updatedAt": t}])
+sh(f"cmd jobscheduler run -f {PKG} 1", check=False)
+until("Der Schlaf des Geschwisterkinds fehlt", lambda: "Ben schläft" in notes(), 90)
+until("Keine Nachfrage nach einem vergessenen Timer geplant", lambda: "reminder.long." + "b" * 24 in sh("dumpsys alarm"), 20)
+shot("geschwister")
+sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.STOP_SLEEP --es id {'c' * 24}")
+until("Schlaf des Geschwisterkinds läuft weiter", lambda: "Ben schläft" not in notes(), 30)
+until("Ende kommt nicht am Server an", lambda: any(x["id"] == "c" * 24 and x.get("end") for x in peer()), 90)
 
 step("Widget auf dem Startbildschirm")
 launch()

@@ -1,8 +1,7 @@
 // Läuft ohne sichtbare App, siehe Background.kt: abgleichen und Timer, Erinnerungen und Widget auf den neuen Stand bringen.
 
 import * as native from './native.js';
-import { buildLive } from './live.js';
-import { ageOf, statusOf } from './rhythm.js';
+import { buildLive, kidsOf } from './live.js';
 import { Store } from './store.js';
 
 const store = new Store();
@@ -10,8 +9,7 @@ store.load();
 
 function live() {
   const now = Date.now();
-  const child = store.child;
-  if (child && !ageOf(child, now).unborn) native.setLive(buildLive(store, statusOf(child, store.events, now), now));
+  if (store.child) native.setLive(buildLive(store, kidsOf(store, now), now));
 }
 const pause = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 

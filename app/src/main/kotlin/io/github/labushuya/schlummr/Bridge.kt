@@ -5,6 +5,8 @@ import android.app.AlarmManager
 import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -53,10 +55,12 @@ abstract class DataBridge(protected val app: Context) {
 
     /** Abgleich mit dem eigenen Server. */
     @JavascriptInterface
-    fun post(id: Int, url: String, token: String, body: String) = background {
+    fun post(id: Int, url: String, token: String, body: String, sealed: Boolean) = background {
         try {
-            val (status, text) = Http.post(url, token, body)
+            val (status, text) = if (sealed) Http.sealed(url, token, body) else Http.plain(url, token, body)
             resolve(id, JSONObject().put("status", status).put("body", text).toString())
+        } catch (_: Http.Foreign) {
+            reject(id, "foreign")
         } catch (e: Exception) {
             reject(id, e.javaClass.simpleName)
         }
@@ -118,6 +122,11 @@ class Bridge(private val activity: MainActivity) : DataBridge(activity.applicati
     @JavascriptInterface
     fun haptic() = activity.runOnUiThread {
         activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+    }
+
+    @JavascriptInterface
+    fun copy(text: String) = activity.runOnUiThread {
+        activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("schlummr", text))
     }
 
     @JavascriptInterface

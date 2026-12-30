@@ -62,11 +62,18 @@ function growthError(data) {
   return bad ? `Stimmt der Wert bei „${bad[1]}“?` : '';
 }
 
-/** Anlegen und Ändern in einem Blatt. @param {{id?:string, type?:string}} p */
-export function EditSheet({ id, type }) {
+/** Anlegen und Ändern in einem Blatt. finish: Timer beenden und dabei das Ende einstellen. @param {{id?:string, type?:string, finish?:boolean}} p */
+export function EditSheet({ id, type, finish = false }) {
   const { store, now, closeSheet, toast } = useApp();
   const orig = id ? store.records.get(id) : null;
   const [e, setE] = useState(() => {
+    if (orig && finish && orig.end == null) {
+      const end = Math.max(orig.start + MIN, Math.floor(now / MIN) * MIN);
+      if (orig.type !== 'breast') return { ...orig, end };
+      // Beim Stillen zählt die übliche Dauer: Der vergessene Rest wäre keine Mahlzeit
+      const segments = orig.data.segments.map((/** @type {any} */ s) => (s.end == null ? { ...s, end: Math.min(end, s.start + 10 * MIN) } : s));
+      return { ...orig, end: segments.at(-1)?.end ?? end, data: { ...orig.data, segments } };
+    }
     if (orig) return orig;
     const d = { ...draft(type ?? 'sleep', Math.floor(now / MIN) * MIN), child: store.child?.id };
     // Beim Abpumpen mit den letzten Angaben beginnen
@@ -106,7 +113,7 @@ export function EditSheet({ id, type }) {
   const save = () => {
     const rec = { ...e, note: (e.note ?? '').trim() };
     if (!isSleep && rec.type !== 'breast') rec.end = rec.start;
-    if (rec.type === 'breast' && !live && (touched || rec.start !== orig?.start)) {
+    if (rec.type === 'breast' && !live && (touched || finish || rec.start !== orig?.start)) {
       const first = rec.data.segments[0]?.side ?? 'L';
       let t = rec.start;
       const segs = [];
@@ -132,7 +139,7 @@ export function EditSheet({ id, type }) {
   const tone = toneOf(e);
   const hint = e.type === 'diaper' && e.data.dirty && store.child ? stoolHint(e.data.color, ageOf(store.child, now).days) : '';
 
-  return html`<${Sheet} title=${id ? `${name} ändern` : `${name} nachtragen`} tone=${glyphOf(tone)} onClose=${closeSheet}>
+  return html`<${Sheet} title=${finish ? `${name} beenden` : id ? `${name} ändern` : `${name} nachtragen`} tone=${glyphOf(tone)} onClose=${closeSheet}>
     ${e.type === 'diaper' ? html`<${DiaperToggle} data=${e.data} onChange=${data} />` : null}
     <${TimeField} label=${isSleep ? 'Eingeschlafen' : e.type === 'breast' ? 'Beginn' : 'Uhrzeit'} value=${e.start} now=${now} onChange=${setStart} />
     ${isSleep ? live

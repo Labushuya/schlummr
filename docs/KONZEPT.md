@@ -20,6 +20,7 @@ Nachts um drei mit einer Hand bedienbar: Ein Tipp hält den Moment fest, Details
 ## Technik
 
 - **Web-Oberfläche in einer dünnen Kotlin-Hülle:** vollständig automatisch testbar, dieselbe Logik läuft in der App, im Hintergrund und im Browser.
+- **Geschwister:** Timer und Erinnerungen gelten für alle Kinder (`js/live.js`), Benachrichtigungen und Alarme tragen das Kind im Namen. Das Widget zeigt das gewählte Kind und darunter die anderen.
 - **Kein Dauerdienst:** Timer sind Startzeitpunkte in der Datenbank, die Benachrichtigung zählt selbst.
 - **Hintergrund:** Etwa alle 15 Minuten fragt die App den Server nach Neuem. Nur dann läuft `js/background.js` in einer unsichtbaren WebView. Es schreibt immer nur einer, Oberfläche oder Hintergrund.
 - **Updates:** Höchstens einmal am Tag wird `releases/latest` abgefragt. Vor der Installation prüft die App Herkunft, SHA-256, Paketname, Version und Signatur.
@@ -29,6 +30,11 @@ Nachts um drei mit einer Hand bedienbar: Ein Tipp hält den Moment fest, Details
 - **Alles ist ein Datensatz mit `updatedAt`**, Löschen setzt nur eine Markierung.
 - **Nichts geht verloren:** Zu ungesendeten Änderungen merkt sich jedes Handy den letzten gemeinsamen Stand (`base`). Weicht der Server davon ab, schickt er seinen Stand zurück, und die App führt Feld für Feld zusammen (`js/merge.js`). Haben beide dasselbe Feld verschieden geändert, gilt vorerst der neuere Stand und die App fragt nach.
 - **Annahmen:** Zeiten bis 5 Minuten Abstand gelten als gleich. Doppelt ist ein Eintrag nur, wenn er von einem anderen Handy kommt und nah genug liegt (Windel 10, Flasche und Abpumpen 15, Brei 20, Messung 60 Minuten, Schlaf und Stillen ab halber Überschneidung). Ein doppeltes Kind erkennt die App an Name und Geburtsdatum.
+- **Verschlüsselt:** Ab 0.5.0 sprechen App und Server über `/sealed`: HMAC-SHA512 im Zählermodus, Prüfwert HMAC-SHA256, eigene Schlüssel je Richtung, abgeleitet aus dem Zugangsschlüssel. Eine Antwort ist an die Anfrage gebunden. Statt TLS, weil das im Heimnetz ein eigenes Zertifikat auf jedem Handy hieße, statt AES, weil die Python-Standardbibliothek es nicht kann. Drei Fassungen (`server.py`, `Seal.kt`, `js/seal.js`), gemeinsame Prüfwerte in `web-tests/seal.json`. Hat ein Server einmal verschlüsselt geantwortet, fällt die App nie wieder auf unverschlüsselt zurück.
+- **Rückstand erkennen:** Der Server merkt sich je Handy, bis wohin es beliefert ist. Kennt ein Handy mehr, wurde er zurückgesetzt, und beide schicken sich alles noch einmal.
+- **Selbstheilung:** Eine beschädigte Datenbank legt der Server beiseite, nimmt die letzte gute Sicherung und bekommt den Rest von den Handys.
+- **Aussperren:** Es gilt ein neuer Schlüssel, gespeichert in `schlummr.key` neben der Datenbank. Eine Änderung in `.env` hat Vorrang.
+- **Was am Server zu tun ist, sagt die App** (`js/server.js`): Der Server nennt Version, Alter des Grundsystems, freien Speicher und letzte Sicherung.
 - **Zwei Timer gleichzeitig gestartet:** Der frühere bleibt.
 - **Alt und neu vertragen sich:** Ohne `bases` gilt „der Neuere gewinnt“, unbekannte Felder bleiben erhalten.
 - **Einladung per QR-Code:** Der Code führt auf `/verbinden` am eigenen Server. Der Schlüssel steht hinter dem `#` und wird nicht übertragen, verbunden wird erst nach Zustimmung.

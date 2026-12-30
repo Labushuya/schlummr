@@ -2,7 +2,7 @@ import { html, render, useEffect, useLayoutEffect, useMemo, useRef, useState } f
 import { DAY, MIN, minuteOfDay, toIsoDate } from './time.js';
 import { Store } from './store.js';
 import { ageOf, statusOf } from './rhythm.js';
-import { buildLive } from './live.js';
+import { buildLive, kidsOf } from './live.js';
 import { UpdateService } from './update.js';
 import * as native from './native.js';
 import { Ctx, useApp } from './ui/common.js';
@@ -15,6 +15,7 @@ import { History } from './ui/history.js';
 import { RhythmView } from './ui/rhythm-view.js';
 import { Stats } from './ui/stats.js';
 import { BackupSheet, ChildFields, ChildSheet, ChildrenSheet, LookSheet, RemindSheet, Settings, SyncSheet, childError } from './ui/settings.js';
+import { DeviceSheet, ServerSheet } from './ui/server.js';
 import { AppSheet, NewsSheet, UpdateCard, changesSince } from './ui/update.js';
 
 // Für Tests und Bildschirmfotos lässt sich die Uhr verstellen.
@@ -105,10 +106,13 @@ function App() {
       return false;
     };
     native.hooks.onInvite = (url, token) => setSheet({ kind: 'sync', first: !store.child, invite: { url, token } });
-    native.hooks.onShortcut = (what) => {
+    native.hooks.onShortcut = (what, id) => {
+      // Aus einer Benachrichtigung heraus: gleich zum richtigen Kind
+      if (id && id !== store.child?.id && store.children.some((k) => k.id === id)) store.set({ currentChild: id });
       const c = store.child;
       if (!c) return;
       setTab('today');
+      if (what === 'show') return;
       if (what === 'sleep') { if (store.runningSleep(c.id)) store.stopSleep(c.id); else store.startSleep(c.id); }
       else if (what === 'diaper') setSheet({ kind: 'new', type: 'diaper' });
       else setSheet({ kind: store.lastOf(c.id, ['breast', 'bottle'])?.type === 'bottle' ? 'bottle' : 'breast' });
@@ -118,10 +122,11 @@ function App() {
 
   const minute = Math.floor(now / MIN);
   const born = child && !ageOf(child, now).unborn;
-  const status = useMemo(() => (child ? statusOf(child, store.events, now) : null), [store.version, minute, child?.id]);
+  const kids = useMemo(() => kidsOf(store, now), [store.version, minute]);
+  const status = useMemo(() => (child ? kids.find((k) => k.child.id === child.id)?.status ?? statusOf(child, store.events, now) : null), [kids, child?.id]);
 
   // Android über Timer, Erinnerungen und Widget informieren
-  const live = JSON.stringify(born ? buildLive(store, status, clockNow()) : { timers: [], reminders: [], afterWake: null, widget: null });
+  const live = JSON.stringify(buildLive(store, kids, clockNow()));
   const stable = live.replace(/"base":\d+/g, (m) => `"base":${Math.round(Number(m.slice(7)) / 1500)}`);
   useEffect(() => native.setLive(JSON.parse(live)), [stable]);
 
@@ -139,8 +144,8 @@ function App() {
   useLayoutEffect(() => { document.documentElement.style.setProperty('--fit', String(1 / native.textScale())); });
   useLayoutEffect(() => { document.querySelector('.scroll')?.scrollTo(0, 0); }, [tab]);
 
-  const ctx = { store, now, status, openSheet: setSheet, closeSheet: () => setSheet(null), go: setTab, toast: (/** @type {any} */ t) => setToast({ ...t, key: Math.random() }), updater };
-  const S = sheet && { breast: BreastSheet, bottle: BottleSheet, solid: SolidSheet, edit: EditSheet, new: EditSheet, pick: PickSheet, children: ChildrenSheet, child: ChildSheet, sync: SyncSheet, backup: BackupSheet, remind: RemindSheet, look: LookSheet, app: AppSheet, news: NewsSheet }[/** @type {'edit'} */ (sheet.kind)];
+  const ctx = { store, now, status, kids, openSheet: setSheet, closeSheet: () => setSheet(null), go: setTab, toast: (/** @type {any} */ t) => setToast({ ...t, key: Math.random() }), updater };
+  const S = sheet && { breast: BreastSheet, bottle: BottleSheet, solid: SolidSheet, edit: EditSheet, new: EditSheet, pick: PickSheet, children: ChildrenSheet, child: ChildSheet, sync: SyncSheet, backup: BackupSheet, remind: RemindSheet, look: LookSheet, app: AppSheet, news: NewsSheet, server: ServerSheet, device: DeviceSheet }[/** @type {'edit'} */ (sheet.kind)];
   const open = S ? html`<${S} key=${`${sheet.kind}${sheet.id ?? ''}${sheet.type ?? ''}${sheet.invite?.token ?? ''}`} ...${sheet} />` : null;
   // Noch kein Kind: Startseite, die Einstellungen sind trotzdem erreichbar
   if (!child) return html`<${Ctx.Provider} value=${ctx}><div class="scroll alone">${tab === 'settings' ? html`<${Settings} />` : html`<${Welcome} />`}</div>

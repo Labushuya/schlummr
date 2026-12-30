@@ -6,7 +6,7 @@ import { Badge, Icon } from './icons.js';
 
 /** @type {any} */
 export const Ctx = createContext(null);
-/** @returns {{store: import('../store.js').Store, now:number, status:any, openSheet:(s:any)=>void, closeSheet:()=>void, go:(tab:string)=>void, toast:(t:any)=>void, updater:any}} */
+/** @returns {{store: import('../store.js').Store, now:number, status:any, kids:import('../live.js').Kid[], openSheet:(s:any)=>void, closeSheet:()=>void, go:(tab:string)=>void, toast:(t:any)=>void, updater:any}} */
 export const useApp = () => useContext(Ctx);
 
 /** Blatt von unten. @param {any} p */

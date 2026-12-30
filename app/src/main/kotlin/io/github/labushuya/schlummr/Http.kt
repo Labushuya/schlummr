@@ -10,8 +10,24 @@ import java.net.URL
 object Http {
     private const val MAX_BYTES = 40 * 1024 * 1024
 
-    /** Status und Antworttext. */
-    fun post(url: String, token: String, body: String): Pair<Int, String> {
+    /** Unter der Adresse antwortet jemand, der den Zugangsschlüssel nicht kennt. */
+    class Foreign : IOException("foreign")
+
+    /** Verschlüsselte Anfrage: Der Zugangsschlüssel verlässt das Handy nicht. Status und Antworttext. */
+    fun sealed(url: String, token: String, body: String): Pair<Int, String> {
+        val data = Seal(token, "c2s").seal(Seal.NONE, body.toByteArray())
+        val (status, answer) = send(url, "application/octet-stream", null, data)
+        if (status != 200) return status to ""
+        return status to String(Seal(token, "s2c").open(data.copyOfRange(0, 16), answer) ?: throw Foreign())
+    }
+
+    /** Unverschlüsselt, nur für Server vor 0.5.0. */
+    fun plain(url: String, token: String, body: String): Pair<Int, String> {
+        val (status, answer) = send(url, "application/json; charset=utf-8", token, body.toByteArray())
+        return status to String(answer)
+    }
+
+    private fun send(url: String, type: String, token: String?, body: ByteArray): Pair<Int, ByteArray> {
         val target = URL(url)
         if (target.protocol != "http" && target.protocol != "https") throw IOException("protocol")
         val con = (target.openConnection() as HttpURLConnection).apply {
@@ -22,19 +38,20 @@ object Http {
             useCaches = false
             // Einer Umleitung folgen hieße, den Schlüssel womöglich woanders abzugeben.
             instanceFollowRedirects = false
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            setRequestProperty("Authorization", "Bearer $token")
+            setFixedLengthStreamingMode(body.size)
+            setRequestProperty("Content-Type", type)
+            if (token != null) setRequestProperty("Authorization", "Bearer $token")
         }
         try {
-            con.outputStream.use { it.write(body.toByteArray()) }
+            con.outputStream.use { it.write(body) }
             val status = con.responseCode
-            return status to if (status == 200) con.inputStream.use { readLimited(it) } else ""
+            return status to if (status == 200) con.inputStream.use { readBytes(it) } else ByteArray(0)
         } finally {
             con.disconnect()
         }
     }
 
-    fun readLimited(input: InputStream): String {
+    private fun readBytes(input: InputStream): ByteArray {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(64 * 1024)
         while (true) {
@@ -43,6 +60,8 @@ object Http {
             out.write(buffer, 0, n)
             if (out.size() > MAX_BYTES) throw IOException("too large")
         }
-        return out.toString("UTF-8")
+        return out.toByteArray()
     }
+
+    fun readLimited(input: InputStream): String = String(readBytes(input))
 }

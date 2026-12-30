@@ -2,11 +2,13 @@ import { html } from '../../vendor/preact-htm.js';
 import { DAY, HOUR, MIN, clock, duration, startOfDay, stopwatch } from '../time.js';
 import { ageLabel, ageOf, dayStats, planDay, sideTotals } from '../rhythm.js';
 import { SIDE } from '../labels.js';
+import { STILL, longTimer, short } from '../live.js';
 import { haptic } from '../native.js';
 import { EventRow, describe, fromOther, toneOf, useApp, useWidth, whenLong } from './common.js';
 import { Badge, Icon } from './icons.js';
 import { CycleWave, Ring, WakeCard } from './ring.js';
 import { QuestionCard } from './questions.js';
+import { ServerCard } from './server.js';
 import { UpdateCard } from './update.js';
 
 export function Header() {
@@ -24,6 +26,34 @@ export function Header() {
     <button class=${`round ${red ? 'lit' : ''}`} onClick=${flip} aria-pressed=${red} aria-label="Rotlicht für die Nacht"><${Icon} name="lamp" /></button>
     <button class=${`round ${updater.available ? 'news' : ''}`} onClick=${() => go('settings')} aria-label=${updater.available ? 'Einstellungen, Update verfügbar' : 'Einstellungen'}><${Icon} name="gear" /></button>
   </header>`;
+}
+
+/** Geschwister auf einen Blick: Wer schläft, wer wird müde? Tippen wechselt das Kind. */
+function Kids() {
+  const { store, kids, now } = useApp();
+  if (store.children.length < 2) return null;
+  return html`<div class="kids" role="radiogroup" aria-label="Kind wählen">${store.children.map((c) => {
+    const st = kids.find((k) => k.child.id === c.id)?.status;
+    const on = c.id === store.child?.id;
+    const tired = st?.state === 'awake' && st.phase !== 'before';
+    return html`<button role="radio" aria-checked=${on} class=${on ? 'on' : ''} data-swatch=${c.palette ?? 'violett'} onClick=${() => store.set({ currentChild: c.id })}>
+      <b>${c.name}</b><small class=${tired ? 'now' : ''}>${st ? short(st, now) : ageLabel(c, now)}</small></button>`;
+  })}</div>`;
+}
+
+/** Läuft ein Timer auffällig lange, hat ihn vermutlich jemand vergessen. */
+function LongCard() {
+  const { store, kids, now, openSheet } = useApp();
+  const id = store.child?.id;
+  const kid = kids.find((k) => k.child.id === id);
+  const long = kid ? longTimer(store, kid) : null;
+  if (!kid || !long || now < long.at) return null;
+  const { event, kind } = long;
+  const sleep = kind === 'sleep';
+  const still = () => store.set({ stillGoing: { [event.id]: now + STILL[kind], ...Object.fromEntries(Object.entries(store.settings.stillGoing).filter(([k, t]) => k !== event.id && t > now)) } });
+  return html`<section class="ask" aria-label="Langer Timer"><h2>${sleep ? 'Schläft' : 'Trinkt'} ${kid.child.name} noch?</h2>
+    <p class="quiet">Der Timer läuft seit ${duration(now - event.start)}.</p>
+    <div class="chips"><button class="go" onClick=${() => openSheet({ kind: 'edit', id: event.id, finish: true })}>Nein, Ende eintragen</button><button onClick=${still}>${sleep ? 'Ja, schläft noch' : 'Ja, trinkt noch'}</button></div></section>`;
 }
 
 /** Fünf farbige Tasten. Windeln sind mit einem Tipp eingetragen, korrigiert wird danach in der Karte darunter. */
@@ -154,7 +184,7 @@ export function Today() {
   if (!child) return null;
   if (ageOf(child, now).unborn) {
     const n = Math.max(0, -ageOf(child, now).days);
-    return html`<main class="page"><${Header} /><${UpdateCard} />
+    return html`<main class="page"><${Header} /><${Kids} /><${UpdateCard} />
       <div class="say"><h1>Noch ${n} ${n === 1 ? 'Tag' : 'Tage'} bis zum Termin</h1>
         <p>Nach der Geburt trägst du hier das Geburtsdatum ein. Dann rechnet die App ab dem ersten Tag mit.</p></div>
       <div class="pills"><button onClick=${() => openSheet({ kind: 'child', id: child.id })}>Geburtsdatum eintragen</button>
@@ -162,7 +192,7 @@ export function Today() {
     </main>`;
   }
   return html`<main class="page home">
-    <div class="pane"><${Header} /><${UpdateCard} /><${Ring} /><${WakeCard} /><${QuickBar} /><${QuestionCard} /><${LastCard} /><${Cycle} /></div>
+    <div class="pane"><${Header} /><${Kids} /><${UpdateCard} /><${LongCard} /><${Ring} /><${WakeCard} /><${QuickBar} /><${ServerCard} /><${QuestionCard} /><${LastCard} /><${Cycle} /></div>
     <div class="pane"><${DayList} /></div>
   </main>`;
 }

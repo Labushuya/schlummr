@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -12,6 +13,8 @@ const TOKEN = randomUUID();
 const mem = {};
 globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => (mem[k] = v) };
 const { Store } = await import('../app/src/main/assets/web/js/store.js');
+const { NONE, open, seal } = await import('../app/src/main/assets/web/js/seal.js');
+const { SERVER, serverHints, serverNews } = await import('../app/src/main/assets/web/js/server.js');
 const MIN = 60_000;
 
 function make(t0 = Date.now()) {
@@ -78,9 +81,9 @@ test('CSV: Umlaute, Trennzeichen, keine Formeln', () => {
 });
 
 /** Echten Abgleich-Server starten. */
-async function server(t, port, db = join(mkdtempSync(join(tmpdir(), 'schlummr-')), 'a.db')) {
+async function server(t, port, db = join(mkdtempSync(join(tmpdir(), 'schlummr-')), 'a.db'), token = TOKEN) {
   const srv = spawn('python3', [new URL('../sync-server/server.py', import.meta.url).pathname], {
-    env: { ...process.env, SCHLUMMR_TOKEN: TOKEN, SCHLUMMR_DB: db, SCHLUMMR_PORT: String(port) },
+    env: { ...process.env, SCHLUMMR_TOKEN: token, SCHLUMMR_DB: db, SCHLUMMR_PORT: String(port) },
     stdio: 'ignore',
   });
   t.after(() => srv.kill());
@@ -271,6 +274,203 @@ test('Server: Einladungsseite, tägliche Sicherung, neue Eintragsarten', async (
   await a.connect(url, TOKEN);
   await b.connect(url, TOKEN);
   await settle(a, b);
-  assert.equal(b.serverJoin, true);
+  assert.equal(b.settings.server.join, true);
   assert.deepEqual(b.events.map((e) => e.type).sort(), ['growth', 'pump']);
+});
+
+const hex = (b) => Buffer.from(b).toString('hex');
+const bytes = (h) => new Uint8Array(Buffer.from(h, 'hex'));
+const DAY = 24 * 60 * MIN;
+/** Einfacher Webserver, der sich als Abgleich-Server ausgibt. */
+async function impostor(t, port, answer) {
+  const seen = [];
+  const h = createServer((q, r) => {
+    const parts = [];
+    q.on('data', (d) => parts.push(d));
+    q.on('end', () => { seen.push({ path: q.url, auth: q.headers.authorization ?? '', body: Buffer.concat(parts) }); const [status, body] = answer(q.url); r.writeHead(status); r.end(body); });
+  });
+  await new Promise((r) => h.listen(port, r));
+  t.after(() => h.close());
+  return seen;
+}
+
+test('Verschlüsselung: gemeinsame Prüfwerte, Fälschungen fallen auf', async () => {
+  const all = JSON.parse(readFileSync(new URL('seal.json', import.meta.url), 'utf8'));
+  for (const c of all.cases) {
+    assert.equal(await open(all.token, c.way, bytes(c.about), bytes(c.sealed)), c.plain);
+    assert.equal(await open('ein-anderer-schluessel', c.way, bytes(c.about), bytes(c.sealed)), null);
+    const bad = bytes(c.sealed);
+    bad[20] ^= 1;
+    assert.equal(await open(all.token, c.way, bytes(c.about), bad), null);
+  }
+  const mine = await seal(all.token, 'c2s', NONE, 'Müde'.repeat(500));
+  const py = spawnSync('python3', ['-B', '-c', `import sys; sys.path.insert(0, 'sync-server'); import server; print(server.Seal(sys.argv[1]).open('c2s', bytes(16), bytes.fromhex(sys.argv[2])).decode() == 'Müde' * 500)`, all.token, hex(mine)], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8' });
+  assert.equal(py.stdout.trim(), 'True', py.stderr);
+});
+
+test('Fremder Server unter derselben Adresse: kein Schlüssel, keine Einträge', async (t) => {
+  // Antwortet auf alles wie ein alter Server oder mit beliebigem Inhalt
+  const seen = await impostor(t, 18792, (path) => (path === '/sealed' ? [404, ''] : [200, '{"v":2,"cursor":0,"changes":[]}']));
+  const s = make();
+  const c = s.saveChild({ name: 'Mila', birth: '2026-11-02' });
+  Object.assign(s.settings, { syncUrl: 'http://127.0.0.1:18792', syncToken: TOKEN, syncSealed: true, syncedAt: s.t });
+  s.add(c.id, 'diaper', s.t, s.t, { wet: true });
+  await s.sync();
+  assert.deepEqual([s.syncState, s.syncError, s.dirty.size], ['error', 'foreign', 1]);
+  assert.deepEqual(seen.map((x) => x.path), ['/sealed']);
+  assert.ok(seen.every((x) => !x.auth && !x.body.includes(TOKEN) && !x.body.includes('Mila') && !x.body.includes('diaper')));
+  const other = await impostor(t, 18793, () => [200, 'Willkommen']);
+  s.settings.syncUrl = 'http://127.0.0.1:18793';
+  await s.sync();
+  assert.deepEqual([s.syncError, other.length], ['foreign', 1]);
+  clearTimeout(s._syncTimer);
+});
+
+test('Server vor 0.5.0: Abgleich läuft weiter, mit Hinweis auf das Update', async (t) => {
+  const seen = await impostor(t, 18794, (path) => (path === '/sync' ? [200, JSON.stringify({ v: 2, join: true, server: 'alt', now: Date.now(), cursor: 1, changes: [], conflicts: [], devices: [] })] : [404, '']));
+  const s = make();
+  s.saveChild({ name: 'Kind', birth: '2026-11-02' });
+  await s.connect('http://127.0.0.1:18794', TOKEN);
+  assert.deepEqual([s.syncState, s.settings.syncSealed, s.dirty.size], ['idle', false, 0]);
+  assert.deepEqual(seen.map((x) => x.path), ['/sealed', '/sync']);
+  assert.deepEqual(serverHints(s, s.t).map((h) => h.id), ['old']);
+  s.set({ serverHints: false });
+  assert.deepEqual(serverHints(s, s.t), []);
+  clearTimeout(s._syncTimer);
+});
+
+test('Apps bis 0.4.1 arbeiten mit dem neuen Server weiter', async (t) => {
+  const { url } = await server(t, 18795);
+  const post = (body, token = TOKEN) => fetch(`${url}/sync`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  const rec = { id: 'k', kind: 'child', name: 'Kind', birth: '2026-11-02', updatedAt: 5 };
+  const r = await (await post({ v: 2, cursor: 0, changes: [rec], bases: {}, device: { id: 'alt', name: 'Alt', app: '0.4.1' } })).json();
+  assert.deepEqual([r.v, r.cursor, r.join], [2, 1, true]);
+  assert.equal((await post({ cursor: 0, changes: [] }, 'falsch')).status, 401);
+  // Unsinn wird abgelehnt statt den Server durcheinanderzubringen
+  const raw = (body) => fetch(`${url}/sync`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` }, body }).then((x) => x.status);
+  assert.equal(await raw('{"cursor":0,"changes":[{"id":"x","kind":"event","updatedAt":1e999}]}'), 400);
+  assert.equal(await raw('kein json'), 400);
+  assert.equal((await fetch(`${url}/sealed`, { method: 'POST', body: 'x'.repeat(80) })).status, 401);
+  const n = make();
+  await n.connect(url, TOKEN);
+  assert.deepEqual([n.children[0].name, n.settings.syncSealed, n.settings.server.version], ['Kind', true, SERVER]);
+  clearTimeout(n._syncTimer);
+});
+
+test('Server aus einer Sicherung: Am Ende haben wieder beide alles', async (t) => {
+  const files = (db) => ['', '-wal', '-shm'].map((x) => db + x);
+  const first = await server(t, 18796);
+  const [a, b] = [make(), make()];
+  const c = a.saveChild({ name: 'Kind', birth: '2026-11-02' });
+  for (let i = 0; i < 20; i++) a.add(c.id, 'diaper', a.t - i * 90 * MIN, a.t - i * 90 * MIN, { wet: true });
+  await a.connect(first.url, TOKEN);
+  await b.connect(first.url, TOKEN);
+  await settle(a, b);
+  await first.stop();
+  for (const f of files(first.db)) if (existsSync(f)) copyFileSync(f, `${f}.sich`);
+  const second = await server(t, 18796, first.db);
+  for (let i = 0; i < 10; i++) { a.t += MIN; a.add(c.id, 'solid', a.t, a.t, {}); }
+  await settle(a, b);
+  b.t = a.t;
+  await second.stop();
+  for (const f of files(first.db)) { rmSync(f, { force: true }); if (existsSync(`${f}.sich`)) copyFileSync(`${f}.sich`, f); }
+  // Mehr neue Einträge, als dem Server fehlen: Früher fiel der Rückstand dadurch nicht auf
+  for (let i = 0; i < 15; i++) { b.t += MIN; b.add(c.id, 'bottle', b.t, b.t, { ml: 90 }); }
+  await server(t, 18796, first.db);
+  await settle(b, a, b, a);
+  assert.deepEqual([a.events.length, b.events.length], [45, 45]);
+  assert.deepEqual(content(a), content(b));
+});
+
+test('Beschädigte Datenbank: Der Server heilt sich, die Handys füllen ihn auf', async (t) => {
+  const first = await server(t, 18797);
+  const [a, b] = [make(), make()];
+  const c = a.saveChild({ name: 'Kind', birth: '2026-11-02' });
+  for (let i = 0; i < 400; i++) a.add(c.id, 'diaper', a.t - i * 9 * MIN, a.t - i * 9 * MIN, { wet: true }, 'x'.repeat(200));
+  await a.connect(first.url, TOKEN);
+  await b.connect(first.url, TOKEN);
+  await settle(a, b);
+  // Beim Start kaputt
+  await first.stop();
+  for (const x of ['-wal', '-shm']) rmSync(first.db + x, { force: true });
+  const file = readFileSync(first.db);
+  file.fill(0xa7, 8192, Math.min(file.length, 90_000));
+  writeFileSync(first.db, file);
+  await server(t, 18797, first.db);
+  assert.ok(readdirSync(dirname(first.db)).some((f) => /^kaputt-.*\.db$/.test(f)));
+  a.t += MIN;
+  a.add(c.id, 'bottle', a.t, a.t, { ml: 90 });
+  await settle(a, b, a, b);
+  assert.equal(b.events.length, 401);
+  assert.deepEqual(content(a), content(b));
+  assert.equal((await fetch(`${first.url}/health`)).status, 200);
+});
+
+test('Verlorenes Handy aussperren, auch wenn die Antwort verloren geht', async (t) => {
+  const { url, db, stop } = await server(t, 18798);
+  const [a, b] = [make(), make()];
+  a.set({ deviceId: 'A', deviceName: 'Papa' });
+  b.set({ deviceId: 'B', deviceName: 'Verloren' });
+  a.saveChild({ name: 'Kind', birth: '2026-11-02' });
+  await a.connect(url, TOKEN);
+  await b.connect(url, TOKEN);
+  await settle(a, b);
+  await a.forget('B');
+  assert.deepEqual(a.settings.devices.map((d) => d.id), ['A']);
+  await settle(b, a);
+  assert.equal(a.settings.devices.length, 2, 'meldet sich wieder und steht wieder in der Liste');
+  await a.lockOut('B');
+  assert.notEqual(a.settings.syncToken, TOKEN);
+  await settle(a);
+  await b.sync();
+  assert.deepEqual([b.syncState, b.syncError], ['error', '401']);
+  assert.equal(serverNews(b, b.t).id, 'key');
+  assert.deepEqual(a.settings.devices.map((d) => d.id), ['A']);
+  // Antwort verloren: Das Handy kennt den neuen Schlüssel nur als ausstehend
+  const before = a.settings.syncToken;
+  await a.lockOut('B');
+  a.set({ syncTokenNext: a.settings.syncToken, syncToken: before });
+  await settle(a);
+  assert.deepEqual([a.syncState, a.settings.syncTokenNext], ['idle', '']);
+  // Übersteht einen Neustart, eine Änderung in .env hat Vorrang
+  await stop();
+  assert.equal(statSync(join(dirname(db), 'schlummr.key')).mode & 0o777, 0o600);
+  const again = await server(t, 18798, db);
+  await settle(a);
+  await again.stop();
+  const fresh = randomUUID();
+  await server(t, 18798, db, fresh);
+  await a.sync();
+  assert.equal(a.syncError, '401');
+  await b.connect(url, fresh);
+  assert.equal(b.syncState, 'idle', b.syncError);
+  for (const s of [a, b]) clearTimeout(s._syncTimer);
+});
+
+test('Hinweise zum Server: nur wenn etwas zu tun ist, „Später“ gilt eine Weile', () => {
+  const s = make();
+  const ids = () => serverHints(s, s.t).map((h) => h.id);
+  assert.deepEqual(ids(), []);
+  const ok = { version: SERVER, built: s.t - 10 * DAY, saved: s.t - 60 * MIN, free: 9000, low: false, join: true, merge: true };
+  Object.assign(s.settings, { syncUrl: 'http://pi:8787', syncedAt: s.t, server: ok });
+  assert.deepEqual(ids(), []);
+  s.settings.server = { ...ok, version: '0.4.9' };
+  assert.deepEqual(ids(), ['old']);
+  s.settings.server = { ...ok, built: s.t - 130 * DAY, low: true, free: 320, saved: s.t - 4 * DAY };
+  assert.deepEqual(ids(), ['base', 'low', 'backup']);
+  assert.ok(serverHints(s, s.t)[0].commands.includes('docker compose build --pull'));
+  s.settings.serverSnooze = { base: s.t + DAY };
+  assert.equal(serverNews(s, s.t).id, 'low');
+  s.settings.server = ok;
+  // Ausfall: erst nach einem Tag, vorher ist es ein Ausflug
+  s.syncState = 'error';
+  s.syncError = 'ConnectException';
+  s.settings.syncedAt = s.t - 10 * 60 * MIN;
+  assert.deepEqual(ids(), []);
+  s.settings.syncedAt = s.t - 30 * 60 * MIN;
+  assert.deepEqual(ids(), ['away']);
+  s.syncError = 'storage';
+  assert.deepEqual(ids(), ['storage']);
+  const py = readFileSync(new URL('../sync-server/server.py', import.meta.url), 'utf8');
+  assert.equal(py.match(/^VERSION = "([^"]+)"/m)[1], SERVER, 'server.js und server.py nennen dieselbe Version');
 });
