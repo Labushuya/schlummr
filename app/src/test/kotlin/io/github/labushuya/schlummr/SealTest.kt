@@ -33,7 +33,7 @@ class SealTest {
 
     @Test
     fun `Hin und zurueck, auch lang und leer`() {
-        for (size in listOf(0, 1, 63, 64, 65, 200_000)) {
+        for (size in listOf(0, 1, 63, 64, 65, 16 * 1024, 32 * 1024, 200_000)) {
             val plain = ByteArray(size) { (it * 31 % 251).toByte() }
             assertArrayEquals(plain, Seal(token, "c2s").open(Seal.NONE, Seal(token, "c2s").seal(Seal.NONE, plain)))
         }

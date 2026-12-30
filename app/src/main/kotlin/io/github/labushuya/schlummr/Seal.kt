@@ -87,7 +87,8 @@ class Seal(token: String, way: String) {
                 val buffer = ByteArray(16 * 1024)
                 while (!z.finished()) {
                     val n = z.inflate(buffer)
-                    if (n == 0 && (z.needsInput() || z.needsDictionary())) return null
+                    // Endet der Text genau mit dem Puffer, kommt am Schluss noch einmal nichts
+                    if (n == 0 && !z.finished()) return null
                     out.write(buffer, 0, n)
                     if (out.size() > MAX_PLAIN) return null
                 }

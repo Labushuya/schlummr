@@ -347,6 +347,9 @@ assert not re.search(r"AppWidgetHostView.*(Error|rror inflating)", adb("logcat",
 step("Automatische Sicherung in einen eigenen Ordner")
 sh("mkdir -p /sdcard/Documents")
 launch()
+find("^Automatisch sichern")
+sh("input swipe 500 1500 500 900 300")  # mit zwei Kindern liegt die Zeile sonst hinter der Leiste unten
+time.sleep(1)
 tap("^Automatisch sichern")
 tap("^Ordner auswählen$")
 tap("(?i)^use this folder$", 40)
