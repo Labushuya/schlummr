@@ -199,8 +199,10 @@ time.sleep(1)
 shot("tastatur")
 sh("input keyevent 111")
 time.sleep(1)
-if not any(re.search("Los geht", label(n)) for n in nodes()):
+# Bis ans Ende der Seite: Mit Update-Karte liegt die Taste sonst unterhalb des sichtbaren Bereichs
+for _ in range(2):
     sh("input swipe 500 1500 500 500 300")
+    time.sleep(0.8)
 tap("Los geht")
 find("Seit wann ist Mila wach")
 tap("^30 min$")
