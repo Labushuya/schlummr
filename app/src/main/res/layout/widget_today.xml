@@ -54,17 +54,6 @@
         android:textSize="13sp"
         android:visibility="gone" />
 
-    <!-- Geschwister -->
-    <TextView
-        android:id="@+id/w_others"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textColor="@color/muted"
-        android:textSize="13sp"
-        android:visibility="gone" />
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"

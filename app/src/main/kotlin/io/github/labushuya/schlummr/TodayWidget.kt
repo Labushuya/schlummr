@@ -41,12 +41,11 @@ class TodayWidget : AppWidgetProvider() {
             val asleep = state?.optBoolean("asleep") ?: false
             v.setTextViewText(R.id.w_sleep, context.getString(if (asleep) R.string.action_awake else R.string.sc_sleep))
             v.setOnClickPendingIntent(R.id.w_root, Live.open(context, null))
-            val note = state?.optString("note").orEmpty()
+            // Mit Geschwistern steht deren Zustand an der Stelle des letzten Eintrags, sonst bliebe zu wenig Höhe für die Tasten
+            val others = state?.optString("others").orEmpty()
+            val note = others.ifEmpty { state?.optString("note").orEmpty() }
             v.setTextViewText(R.id.w_note, note)
             v.setViewVisibility(R.id.w_note, if (note.isEmpty()) View.GONE else View.VISIBLE)
-            val others = state?.optString("others").orEmpty()
-            v.setTextViewText(R.id.w_others, others)
-            v.setViewVisibility(R.id.w_others, if (others.isEmpty()) View.GONE else View.VISIBLE)
             v.setOnClickPendingIntent(R.id.w_feed, Live.open(context, "feed"))
             // Ohne Kind gibt es noch nichts einzutragen
             val ready = !state?.optString("child").isNullOrEmpty()
