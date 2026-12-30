@@ -58,7 +58,7 @@ function MedRow({ plan }) {
   const give = useGive();
   const st = medState(plan, store.events, now);
   const due = openDose(store, plan, st);
-  return html`<li class="med"><button class="last-main" onClick=${() => openSheet({ kind: 'plan', id: plan.id })} aria-label=${`${plan.data.name} ändern`}><${Badge} tone="med" outline=${st.doneToday || !!st.freeAt} />
+  return html`<li class="med"><button class="last-main" onClick=${() => openSheet({ kind: 'plan', id: plan.id })} aria-label=${[`${plan.data.name} ändern`, plan.data.dose, medLine(plan, st, now, due)].filter(Boolean).join(', ')}><${Badge} tone="med" outline=${st.doneToday || !!st.freeAt} />
       <span><b>${plan.data.name}</b>${plan.data.dose ? html`<small>${plan.data.dose}</small>` : null}<small class=${due ? 'now' : ''}>${medLine(plan, st, now, due)}</small></span></button>
     <button class=${`give ${due ? 'go' : ''}`} onClick=${() => give(plan)}>${due ? 'Gegeben' : 'Eintragen'}</button></li>`;
 }
@@ -222,7 +222,7 @@ function CareRow({ x: { item, rec, state } }) {
   const { now, openSheet } = useApp();
   const hot = state === 'open' || state === 'waiting' || state === 'planned';
   return html`<li><button class="event" onClick=${() => openSheet({ kind: 'care', careKey: item.key })}>
-    <span class=${`badge ${hot || state === 'done' ? '' : 'outline'}`} data-tone="care">${state === 'done' ? html`<${Icon} name="check" />` : item.kind === 'u' ? html`<b>${item.title}</b>` : html`<${Icon} name="shot" />`}</span>
+    <span class=${`badge ${hot || state === 'done' ? '' : 'outline'}`} data-tone="care" aria-hidden="true">${state === 'done' ? html`<${Icon} name="check" />` : item.kind === 'u' ? html`<b>${item.title}</b>` : html`<${Icon} name="shot" />`}</span>
     <span class="event-main"><span class="event-text"><span>${item.title}</span><small>${item.kind === 'u' ? item.when : item.parts.map((p) => partName(p).replace(/ \(\d\. Dosis.*/, '')).filter((p) => p !== item.title).join(', ') || item.when}</small></span>
       <span class=${`event-when ${state === 'waiting' ? 'hot' : ''}`}><small>${careLine(item, rec, state, now)}</small></span></span></button></li>`;
 }

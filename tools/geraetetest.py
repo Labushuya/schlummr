@@ -373,7 +373,7 @@ until("Die Erinnerung für morgen fehlt", lambda: all("reminder.med." + i in sh(
 step("Bereich „Gesundheit“ und Bericht im Druckdialog")
 launch()
 tap("^Gesundheit")
-find("^Vitamin D$")
+find("^Vitamin D ändern, 1 Tablette, Zuletzt")
 shot("gesundheit")
 tap("^Bericht$")
 tap("^Drucken oder als PDF$")
