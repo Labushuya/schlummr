@@ -29,17 +29,17 @@ async function phone([w, h, zoom], { data = true, state = 'awake', at = NOW, kv 
   await p.addInitScript(([list, conf, up, mode, nav, status, zoom]) => {
     const s = (globalThis.__fake = { recs: new Map(list.map((r) => [r.id, r])) });
     const later = (f) => setTimeout(f, 0);
-    const devices = [{ id: 'ich', name: 'Papas Handy', app: '0.5.0', seen: Date.now() }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: Date.now() - 3 * 864e5 }];
+    const devices = [{ id: 'ich', name: 'Papas Handy', app: '0.5.1', seen: Date.now() }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: Date.now() - 3 * 864e5 }];
     globalThis.SchlummrNative = {
-      load: () => JSON.stringify({ records: [...s.recs.values()], kv: { theme: 'dark', deviceId: 'ich', seenVersion: '0.5.0', ...conf } }),
+      load: () => JSON.stringify({ records: [...s.recs.values()], kv: { theme: 'dark', deviceId: 'ich', seenVersion: '0.5.1', ...conf } }),
       put: (j) => { for (const r of JSON.parse(j)) s.recs.set(r.id, r); }, setKv: () => {}, setLive: () => {}, setBars: () => {}, haptic: () => {},
-      ready: () => later(() => globalThis.__schlummr.onInsets(status, nav, 0, 0)), systemDark: () => true, textZoom: () => zoom * 100, version: () => '0.5.0', openUrl: () => {}, copy: () => {},
+      ready: () => later(() => globalThis.__schlummr.onInsets(status, nav, 0, 0)), systemDark: () => true, textZoom: () => zoom * 100, version: () => '0.5.1', openUrl: () => {}, copy: () => {},
       updatesSupported: () => true, installAllowed: () => false, openInstallSettings: () => {}, installUpdate: () => {},
       checkUpdate: (id) => later(() => globalThis.__schlummr.resolve(id, up ? { version: '9.9.9', notes: '- Erste Neuerung mit einem etwas längeren Satz dahinter\n- Zweite Neuerung\n- Dritte Neuerung', size: 820000 } : null)),
       notificationsAllowed: () => false, requestNotifications: () => {}, exactAlarmsAllowed: () => false, openExactAlarmSettings: () => {}, batteryFree: () => false, openBatterySettings: () => {},
       canPinWidget: () => true, pinWidget: () => {}, plan: () => {}, backupState: () => JSON.stringify({ on: true, name: 'Dokumente schlummr', at: Date.now() - 9e7, error: true }), backupOff: () => {}, chooseBackupFolder: () => {}, backupNow: () => {},
       exportFile: (id) => later(() => globalThis.__schlummr.resolve(id, true)), importFile: () => {},
-      post: (id) => later(() => (mode === 'error' || mode === 'foreign' ? globalThis.__schlummr.reject(id, mode === 'foreign' ? mode : 'ConnectException') : mode === '401' ? globalThis.__schlummr.resolve(id, { status: 401, body: '' }) : globalThis.__schlummr.resolve(id, { status: 200, body: JSON.stringify({ v: 2, join: mode !== 'old', server: 'x', version: mode === 'old' ? '' : '0.5.0', built: Date.now() - (mode === 'tired' ? 140 : 9) * 864e5, saved: Date.now() - (mode === 'tired' ? 9 : 0.4) * 864e5, free: mode === 'tired' ? 312 : 14200, low: mode === 'tired', now: Date.now() - (mode === 'old' ? 9e5 : 0), cursor: 1, changes: [], conflicts: [], devices }) }))),
+      post: (id) => later(() => (mode === 'error' || mode === 'foreign' ? globalThis.__schlummr.reject(id, mode === 'foreign' ? mode : 'ConnectException') : mode === '401' ? globalThis.__schlummr.resolve(id, { status: 401, body: '' }) : globalThis.__schlummr.resolve(id, { status: 200, body: JSON.stringify({ v: 2, join: mode !== 'old', server: 'x', version: mode === 'old' ? '' : '0.5.1', built: Date.now() - (mode === 'tired' ? 140 : 9) * 864e5, saved: Date.now() - (mode === 'tired' ? 9 : 0.4) * 864e5, folder: mode === 'old' ? '' : '/srv/beispiel/stacks/schlummr/sync-server', free: mode === 'tired' ? 312 : 14200, low: mode === 'tired', now: Date.now() - (mode === 'old' ? 9e5 : 0), cursor: 1, changes: [], conflicts: [], devices }) }))),
     };
   }, [recs, kv, update, sync, NAV, STATUS, zoom]);
   // Wie textZoom in Android: Nur die Schrift wächst, alle anderen Maße bleiben
@@ -160,7 +160,7 @@ async function check(p, screen, name) {
 }
 const close = async (p) => { await p.locator('.sheet-head').getByLabel('Schließen').click(); await p.clock.runFor(100); };
 const ev = (id, type, ago, data, p = {}) => ({ id, kind: 'event', child: 'kind-1', type, start: NOW - ago, end: NOW - ago, data, note: '', by: 'ich', updatedAt: NOW - ago, ...p });
-const on = { syncUrl: 'http://192.0.2.10:8787', syncToken: TOKEN, deviceName: 'Papas Handy', syncedAt: NOW, devices: [{ id: 'ich', name: 'Papas Handy', app: '0.5.0', seen: NOW }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: NOW - 3 * DAY }] };
+const on = { syncUrl: 'http://192.0.2.10:8787', syncToken: TOKEN, deviceName: 'Papas Handy', syncedAt: NOW, devices: [{ id: 'ich', name: 'Papas Handy', app: '0.5.1', seen: NOW }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: NOW - 3 * DAY }] };
 const note = 'In der Trage eingeschlafen, vorher sehr unruhig und mehrfach aufgewacht';
 const extra = [
   ev('g1', 'growth', 40 * DAY, { g: 4080, mm: 530, head: 371 }), ev('g2', 'growth', 9 * DAY, { g: 5110, mm: 570 }), ev('g3', 'growth', 5 * 36e5, { g: 5420, mm: 585, head: 392 }, { by: 'zwei', note: note }),
@@ -216,7 +216,7 @@ for (const screen of SCREENS) {
   // Einstellungen und alle Blätter darin
   await p.getByLabel(/^Einstellungen/).click();
   await check(p, screen, 'Einstellungen');
-  for (const n of ['Weiteres Kind', 'Zwei Handys', 'Erinnerungen', 'Aussehen', 'Automatisch sichern', 'Version 0.5.0', 'Was ist neu?']) {
+  for (const n of ['Weiteres Kind', 'Zwei Handys', 'Erinnerungen', 'Aussehen', 'Automatisch sichern', 'Version 0.5.1', 'Was ist neu?']) {
     await p.locator('.group').getByText(n, { exact: true }).click();
     await check(p, screen, `Einstellungen, ${n}`);
     if (n === 'Zwei Handys') {
@@ -240,6 +240,12 @@ for (const screen of SCREENS) {
     await check(p, screen, `Zwei Handys, ${long[mode]}`);
     await p.close();
   }
+  p = await phone(screen, { kv: { ...on, syncSealed: true, server: { version: '0.5.1', join: true }, serverUpdated: { since: '' } } });
+  await check(p, screen, 'Heute, Server aktualisiert');
+  await p.close();
+  p = await phone(screen, { kv: { ...on, seenVersion: '0.3.0' }, update: false });
+  await check(p, screen, 'Neu in dieser Version, mit Server');
+  await p.close();
   p = await phone(screen, { kv: { ...on, syncSealed: true } });
   await p.getByLabel(/^Einstellungen/).click();
   await p.locator('.group').getByText('Zwei Handys').click();

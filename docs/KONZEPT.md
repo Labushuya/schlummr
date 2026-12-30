@@ -34,7 +34,7 @@ Nachts um drei mit einer Hand bedienbar: Ein Tipp hält den Moment fest, Details
 - **Rückstand erkennen:** Der Server merkt sich je Handy, bis wohin es beliefert ist. Kennt ein Handy mehr, wurde er zurückgesetzt, und beide schicken sich alles noch einmal.
 - **Selbstheilung:** Eine beschädigte Datenbank legt der Server beiseite, nimmt die letzte gute Sicherung und bekommt den Rest von den Handys.
 - **Aussperren:** Es gilt ein neuer Schlüssel, gespeichert in `schlummr.key` neben der Datenbank. Eine Änderung in `.env` hat Vorrang.
-- **Was am Server zu tun ist, sagt die App** (`js/server.js`): Der Server nennt Version, Alter des Grundsystems, freien Speicher und letzte Sicherung.
+- **Was am Server zu tun ist, sagt die App** (`js/server.js`): Der Server nennt Version, Ordner, Alter des Grundsystems, freien Speicher und letzte Sicherung. Was ein Server-Update bringt, steht im Changelog unter „### Server“ und erscheint davor und danach in der App.
 - **Zwei Timer gleichzeitig gestartet:** Der frühere bleibt.
 - **Alt und neu vertragen sich:** Ohne `bases` gilt „der Neuere gewinnt“, unbekannte Felder bleiben erhalten.
 - **Einladung per QR-Code:** Der Code führt auf `/verbinden` am eigenen Server. Der Schlüssel steht hinter dem `#` und wird nicht übertragen, verbunden wird erst nach Zustimmung.

@@ -8,6 +8,8 @@ services:
     environment:
       # In einer .env-Datei daneben: SCHLUMMR_TOKEN=<openssl rand -hex 16>
       SCHLUMMR_TOKEN: ${SCHLUMMR_TOKEN:?SCHLUMMR_TOKEN in .env setzen}
+      # Dieser Ordner, damit die App bei Hinweisen den passenden cd-Befehl zeigen kann
+      SCHLUMMR_FOLDER: ${PWD:-}
     volumes:
       - schlummr-data:/data
     # Nur was der Server wirklich braucht: schreiben darf er allein in /data

@@ -1,10 +1,11 @@
 // Was am eigenen Server zu tun ist. Die App prüft das selbst, damit niemand daran denken muss.
 
 import { DAY, clock, dayName } from './time.js';
+import { CHANGES } from './changes.js';
 import { newer } from './update.js';
 
 /** So neu muss der Server sein. Steigt nur zusammen mit VERSION in sync-server/server.py. */
-export const SERVER = '0.5.0';
+export const SERVER = '0.5.1';
 
 /** Ab hier lohnt sich der Hinweis, vorher ist es Alltag: ein Ausflug, eine Nacht bei den Großeltern. */
 const AWAY = DAY;
@@ -12,10 +13,19 @@ const AWAY = DAY;
 const BASE_AGE = 120 * DAY;
 const BACKUP_AGE = 3 * DAY;
 
-const FOLDER = 'cd schlummr/sync-server';
+/** Findet den Ordner über den laufenden Container, für Server, die ihn noch nicht selbst nennen. */
+const FIND = `cd "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' schlummr-sync)"`;
+/** In den Ordner des Servers wechseln. Wurde er aus einem anderen Ordner gestartet, stimmt seine Angabe nicht. @param {string} [folder] */
+export function goTo(folder = '') {
+  if (!/^\/[^\p{Cc}]*\/sync-server\/?$/u.test(folder)) return FIND;
+  return /^[\p{L}\d_./-]+$/u.test(folder) ? `cd ${folder}` : `cd '${folder.replace(/'/g, `'\\''`)}'`;
+}
+
+/** Was sich am Server seit einer Version geändert hat. Vor 0.5.0 kannte er seine Version nicht. @param {string} since @param {string} [upTo] */
+export const serverChanges = (since, upTo = SERVER) => CHANGES.filter((c) => newer(c.version, since || '0.4.9') && !newer(c.version, upTo)).flatMap((c) => c.server);
 
 /**
- * @typedef {{id:string, title:string, text:string, commands?:string[], tech?:boolean, snooze?:number, action?:'scan'}} Hint
+ * @typedef {{id:string, title:string, text:string, commands?:string[], news?:string[], tech?:boolean, snooze?:number, action?:'scan'}} Hint
  * tech: geht nur an die Person, die den Server betreut. snooze: so lange schweigt der Hinweis nach „Später“.
  */
 
@@ -38,9 +48,9 @@ export function serverHints(store, now) {
   }
   if (srv && !failed) {
     if (!srv.version || newer(SERVER, srv.version)) {
-      out.push({ id: 'old', tech: true, title: 'Der Server braucht ein Update', text: srv.version ? `Auf dem Server läuft ${srv.version}, diese App arbeitet am besten mit ${SERVER}. Eure Daten bleiben erhalten:` : 'Bis dahin läuft der Abgleich unverschlüsselt wie bisher weiter. Eure Daten bleiben erhalten:', commands: [FOLDER, 'git pull', 'docker compose up -d --build'], snooze: 2 * DAY });
+      out.push({ id: 'old', tech: true, title: 'Der Server braucht ein Update', text: srv.version ? `Auf dem Server läuft ${srv.version}, diese App arbeitet am besten mit ${SERVER}. Eure Daten bleiben erhalten:` : 'Bis dahin läuft der Abgleich unverschlüsselt wie bisher weiter. Eure Daten bleiben erhalten:', news: serverChanges(srv.version), commands: [goTo(srv.folder), 'git pull', 'docker compose up -d --build'], snooze: 2 * DAY });
     } else if (srv.built && now - srv.built > BASE_AGE) {
-      out.push({ id: 'base', tech: true, title: 'Server einmal auffrischen', text: 'Das Grundsystem im Container ist über vier Monate alt. Damit holst du die Sicherheitsupdates, eure Daten bleiben erhalten:', commands: [FOLDER, 'git pull', 'docker compose build --pull', 'docker compose up -d'], snooze: 14 * DAY });
+      out.push({ id: 'base', tech: true, title: 'Server einmal auffrischen', text: 'Das Grundsystem im Container ist über vier Monate alt. Damit holst du die Sicherheitsupdates, eure Daten bleiben erhalten:', commands: [goTo(srv.folder), 'git pull', 'docker compose build --pull', 'docker compose up -d'], snooze: 14 * DAY });
     }
     if (srv.low) out.push({ id: 'low', tech: true, title: 'Der Speicher auf dem Server wird knapp', text: `Frei sind noch ${srv.free} MB. Alte Docker-Images wegzuräumen hilft oft schon:`, commands: ['df -h', 'docker image prune'], snooze: 7 * DAY });
     if (srv.saved && now - srv.saved > BACKUP_AGE) out.push({ id: 'backup', tech: true, title: 'Der Server sichert nicht mehr', text: `Die letzte Sicherung ist vom ${new Date(srv.saved).toLocaleDateString('de-DE')}. Der Grund steht im Protokoll:`, commands: ['docker logs --tail 20 schlummr-sync'], snooze: 7 * DAY });

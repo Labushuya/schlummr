@@ -8,8 +8,8 @@ import { Icon } from './icons.js';
 
 const mb = (/** @type {number} */ b) => `${(b / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB`;
 
-/** Stichpunkte aus dem Release-Text. @param {string} [notes] */
-export const bullets = (notes = '') => [...notes.matchAll(/^\s*[-*]\s+(.+)$/gm)].map((m) => m[1].replace(/\*\*|`/g, '').trim());
+/** Stichpunkte aus dem Release-Text, ohne den Teil für den Server. @param {string} [notes] */
+export const bullets = (notes = '') => [...notes.split(/^### Server/m)[0].matchAll(/^\s*[-*]\s+(.+)$/gm)].map((m) => m[1].replace(/\*\*|`/g, '').trim());
 /** Was sich seit einer Version geändert hat. @param {string} since @param {string} current */
 export const changesSince = (since, current) => CHANGES.filter((c) => newer(c.version, since) && !newer(c.version, current));
 
@@ -60,10 +60,11 @@ export function AppSheet() {
 
 /** Kurzes Changelog: nach einem Update nur das Neue, sonst alle Versionen. @param {{since?:string}} p */
 export function NewsSheet({ since }) {
-  const { updater, closeSheet } = useApp();
+  const { store, updater, closeSheet } = useApp();
   const list = since ? changesSince(since, updater.current) : CHANGES;
   return html`<${Sheet} title=${since ? `Neu in Version ${updater.current}` : 'Was ist neu?'} onClose=${closeSheet}>
-    ${list.map((c) => html`<section class="version">${list.length > 1 ? html`<h3>Version ${c.version}</h3>` : null}<${Notes} items=${c.items} max=${12} /></section>`)}
+    ${list.map((c) => html`<section class="version">${list.length > 1 ? html`<h3>Version ${c.version}</h3>` : null}<${Notes} items=${c.items} max=${12} />
+      ${store.settings.syncUrl && c.server.length ? html`<h4>Auf dem Server</h4><${Notes} items=${c.server} max=${12} />` : null}</section>`)}
     ${since ? html`<button class="primary" onClick=${closeSheet}>Alles klar</button>` : null}
   <//>`;
 }

@@ -14,7 +14,7 @@ const mem = {};
 globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => (mem[k] = v) };
 const { Store } = await import('../app/src/main/assets/web/js/store.js');
 const { NONE, open, seal } = await import('../app/src/main/assets/web/js/seal.js');
-const { SERVER, serverHints, serverNews } = await import('../app/src/main/assets/web/js/server.js');
+const { SERVER, goTo, serverChanges, serverHints, serverNews } = await import('../app/src/main/assets/web/js/server.js');
 const MIN = 60_000;
 
 function make(t0 = Date.now()) {
@@ -382,6 +382,31 @@ test('Server aus einer Sicherung: Am Ende haben wieder beide alles', async (t) =
   assert.deepEqual(content(a), content(b));
 });
 
+test('Ordner im cd-Befehl: nur wenn er stimmen kann, sonst über Docker gesucht', () => {
+  assert.equal(goTo('/srv/hub/schlummr/sync-server'), 'cd /srv/hub/schlummr/sync-server');
+  assert.equal(goTo("/mnt/Meine Daten/o'k/sync-server"), `cd '/mnt/Meine Daten/o'\\''k/sync-server'`);
+  assert.equal(goTo('/srv/x;rm/sync-server'), "cd '/srv/x;rm/sync-server'");
+  for (const bad of [undefined, '', '/', '/root', 'schlummr/sync-server', '/a\nb/sync-server']) assert.match(goTo(bad), /^cd "\$\(docker inspect/);
+});
+
+test('Server aktualisiert: Die App merkt es und weiß, von welcher Version aus', async (t) => {
+  let version = '';
+  const h = createServer((q, r) => { q.resume(); r.writeHead(q.url === '/sync' ? 200 : 404); r.end(JSON.stringify({ v: 2, server: 'x', now: Date.now(), cursor: 1, changes: [], conflicts: [], devices: [], version })); });
+  await new Promise((r) => h.listen(18799, r));
+  t.after(() => h.close());
+  const s = make();
+  s.saveChild({ name: 'Kind', birth: '2026-11-02' });
+  await s.connect('http://127.0.0.1:18799', TOKEN);
+  await settle(s);
+  assert.equal(s.settings.serverUpdated, null, 'beim ersten Kontakt gibt es nichts zu melden');
+  version = SERVER;
+  await settle(s);
+  assert.deepEqual(s.settings.serverUpdated, { since: '' });
+  s.set({ serverUpdated: null });
+  await settle(s);
+  assert.equal(s.settings.serverUpdated, null, 'nur einmal');
+});
+
 test('Beschädigte Datenbank: Der Server heilt sich, die Handys füllen ihn auf', async (t) => {
   const first = await server(t, 18797);
   const [a, b] = [make(), make()];
@@ -454,8 +479,12 @@ test('Hinweise zum Server: nur wenn etwas zu tun ist, „Später“ gilt eine We
   const ok = { version: SERVER, built: s.t - 10 * DAY, saved: s.t - 60 * MIN, free: 9000, low: false, join: true, merge: true };
   Object.assign(s.settings, { syncUrl: 'http://pi:8787', syncedAt: s.t, server: ok });
   assert.deepEqual(ids(), []);
-  s.settings.server = { ...ok, version: '0.4.9' };
+  s.settings.server = { ...ok, version: '0.4.9', folder: '/srv/stacks/schlummr/sync-server' };
   assert.deepEqual(ids(), ['old']);
+  assert.deepEqual(serverHints(s, s.t)[0].commands, ['cd /srv/stacks/schlummr/sync-server', 'git pull', 'docker compose up -d --build']);
+  assert.deepEqual(serverHints(s, s.t)[0].news, serverChanges('0.4.9'));
+  assert.ok(serverChanges('').length > serverChanges('0.5.0').length && serverChanges('0.5.0').length > 0);
+  assert.deepEqual(serverChanges(SERVER), []);
   s.settings.server = { ...ok, built: s.t - 130 * DAY, low: true, free: 320, saved: s.t - 4 * DAY };
   assert.deepEqual(ids(), ['base', 'low', 'backup']);
   assert.ok(serverHints(s, s.t)[0].commands.includes('docker compose build --pull'));

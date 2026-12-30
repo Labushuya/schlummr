@@ -6,6 +6,7 @@ import { DAY, MIN, HOUR } from './time.js';
 import { looksDouble, looksTwin, merge3, sameContent } from './merge.js';
 import { PUMP } from './labels.js';
 import { sideTotals } from './rhythm.js';
+import { newer } from './update.js';
 
 /** @typedef {import('./rhythm.js').Event} Event */
 /** @typedef {import('./rhythm.js').Child} Child */
@@ -45,8 +46,10 @@ export const DEFAULTS = {
   syncSealed: false,
   /** Neuer Zugangsschlüssel, dessen Bestätigung noch aussteht. */
   syncTokenNext: '',
-  /** Was der Server zuletzt über sich gesagt hat. @type {null|{version:string, built:number, saved:number, free:number, low:boolean, join:boolean, merge:boolean}} */
+  /** Was der Server zuletzt über sich gesagt hat. @type {null|{version:string, folder?:string, built:number, saved:number, free:number, low:boolean, join:boolean, merge:boolean}} */
   server: null,
+  /** Der Server wurde seit dem letzten Öffnen aktualisiert: von welcher Version aus. @type {null|{since:string}} */
+  serverUpdated: null,
   /** Hinweise zum Server auf diesem Handy zeigen, und bis wann welcher schweigt. */
   serverHints: true,
   serverSnooze: /** @type {Record<string, number>} */ ({}),
@@ -60,7 +63,7 @@ export const DEFAULTS = {
 /** @typedef {typeof DEFAULTS} Settings */
 
 /** Nur diese Schlüssel hängen am Gerät und wandern nicht in die Sicherung. */
-const DEVICE_ONLY = ['syncToken', 'syncTokenNext', 'syncSealed', 'server', 'serverHints', 'serverSnooze', 'stillGoing', 'syncUrl', 'syncCursor', 'syncedAt', 'syncBackground', 'syncServer', 'deviceId', 'deviceName', 'devices', 'clashes', 'updateCheckedAt', 'update', 'seenVersion'];
+const DEVICE_ONLY = ['syncToken', 'syncTokenNext', 'syncSealed', 'server', 'serverUpdated', 'serverHints', 'serverSnooze', 'stillGoing', 'syncUrl', 'syncCursor', 'syncedAt', 'syncBackground', 'syncServer', 'deviceId', 'deviceName', 'devices', 'clashes', 'updateCheckedAt', 'update', 'seenVersion'];
 
 /** Sprache zwischen App und Server. Ältere Server kennen nur „der Neuere gewinnt“. */
 export const PROTOCOL = 2;
@@ -443,8 +446,10 @@ export class Store {
         this.saveDirty();
         this._again = true;
       }
+      const known = this.settings.server;
       this.set({ syncCursor: reset ? 0 : res.cursor, syncedAt: this.now(), syncServer: res.server ?? '', devices: res.devices ?? [], syncSealed: sealed || this.settings.syncSealed,
-        server: { version: res.version ?? '', built: res.built ?? 0, saved: res.saved ?? 0, free: res.free ?? 0, low: !!res.low, join: !!res.join, merge: res.v === PROTOCOL } });
+        serverUpdated: known && newer(res.version ?? '', known.version || '0.0.1') ? this.settings.serverUpdated ?? { since: known.version } : this.settings.serverUpdated,
+        server: { version: res.version ?? '', folder: res.folder ?? '', built: res.built ?? 0, saved: res.saved ?? 0, free: res.free ?? 0, low: !!res.low, join: !!res.join, merge: res.v === PROTOCOL } });
       if (res.changes.length || res.conflicts?.length) this.reconcile();
     } catch (e) {
       if (syncUrl !== this.settings.syncUrl) return;
@@ -500,7 +505,7 @@ export class Store {
     this.base = {};
     native.setKv('dirty', [...this.dirty]);
     native.setKv('base', {});
-    this.set({ syncUrl: url.trim(), syncToken: token.trim(), syncCursor: 0, syncedAt: 0, syncServer: '', syncSealed: false, syncTokenNext: '', server: null, serverSnooze: {}, devices: [], clashes: [] });
+    this.set({ syncUrl: url.trim(), syncToken: token.trim(), syncCursor: 0, syncedAt: 0, syncServer: '', syncSealed: false, syncTokenNext: '', server: null, serverUpdated: null, serverSnooze: {}, devices: [], clashes: [] });
     this.clockOff = 0;
     native.plan();
     this.syncState = url.trim() ? 'idle' : 'off';

@@ -292,7 +292,8 @@ await step('Zweites Handy beim ersten Start verbinden, Rückfragen klären', asy
   await b.getByRole('button', { name: 'Mit einem anderen Handy verbinden' }).click();
   await join(b, 'Mamas Handy');
   await b.locator('.quick').waitFor();
-  assert.equal(await b.locator('.sheet').count(), 0);
+  // Das Blatt schließt sich von selbst, sobald das Kind da ist
+  await b.locator('.sheet').waitFor({ state: 'detached' });
   const c = await phone({ data: false });
   await add(c);
   await c.evaluate(([u, t]) => globalThis.__schlummrStore.connect(u, t), [url, TOKEN]);

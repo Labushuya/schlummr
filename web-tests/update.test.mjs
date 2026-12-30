@@ -28,5 +28,8 @@ test('Changelog: App und CHANGELOG.md stimmen überein und bleiben kurz', () => 
   const [latest] = parse(md);
   assert.equal(latest.version, readFileSync(new URL('../gradle.properties', import.meta.url), 'utf8').match(/^appVersion=(.+)$/m)?.[1]);
   assert.ok(latest.items.length > 0 && latest.items.length <= 8);
-  for (const t of latest.items) assert.ok(t.length <= 150, t);
+  for (const t of [...latest.items, ...latest.server]) assert.ok(t.length <= 150, t);
+  // Verlangt die App ein Server-Update, muss dastehen, was es bringt
+  const wanted = readFileSync(new URL('../app/src/main/assets/web/js/server.js', import.meta.url), 'utf8').match(/SERVER = '(.+)'/)?.[1];
+  assert.ok(parse(md).find((c) => c.version === wanted)?.server.length, `CHANGELOG.md: „### Server“ fehlt bei ${wanted}`);
 });

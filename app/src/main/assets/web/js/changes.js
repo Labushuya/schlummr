@@ -1,7 +1,17 @@
 // Erzeugt aus CHANGELOG.md mit „npm run changes“, nicht von Hand ändern.
 
-/** @type {{version:string, items:string[]}[]} */
+/** @type {{version:string, items:string[], server:string[]}[]} */
 export const CHANGES = [
+  {
+    "version": "0.5.1",
+    "items": [
+      "Befehle für den Server beginnen mit dem richtigen Ordner",
+      "Auch Server-Updates zeigen vorher und nachher, was sich ändert"
+    ],
+    "server": [
+      "Sagt der App, in welchem Ordner er liegt"
+    ]
+  },
   {
     "version": "0.5.0",
     "items": [
@@ -12,6 +22,13 @@ export const CHANGES = [
       "Vergessene Timer: Die App fragt nach und hilft, das Ende einzutragen",
       "Ans Trinken erinnern: nachts auf Wunsch still, bei Geschwistern je Kind einstellbar",
       "Die Auswertung bleibt auch nach Jahren schnell"
+    ],
+    "server": [
+      "Spricht verschlüsselt mit den Handys",
+      "Repariert eine beschädigte Datenbank selbst und holt sich den Rest von den Handys",
+      "Verliert nach dem Zurückspielen einer Sicherung keine Einträge mehr",
+      "Merkt, wenn der Speicher voll ist, und sagt es der App",
+      "Stoppt sofort, hält seine Protokolle klein und läuft mit weniger Rechten"
     ]
   },
   {
@@ -19,7 +36,8 @@ export const CHANGES = [
     "items": [
       "Alle Ansichten überarbeitet: Nichts liegt mehr übereinander oder unter den Android-Tasten, auch bei großer Schrift",
       "Einstellungen und Updates sind auch ohne angelegtes Kind erreichbar"
-    ]
+    ],
+    "server": []
   },
   {
     "version": "0.4.0",
@@ -32,6 +50,10 @@ export const CHANGES = [
       "Widget mit Tasten: Schlaf, Klein und Groß direkt vom Startbildschirm eintragen",
       "Bei jedem Eintrag steht, wenn er vom anderen Handy kommt",
       "Hinweis, wenn Android die App im Hintergrund ausbremst"
+    ],
+    "server": [
+      "Einladungsseite für den QR-Code",
+      "Sichert seine Datenbank jeden Tag"
     ]
   },
   {
@@ -44,13 +66,17 @@ export const CHANGES = [
       "Alle verbundenen Handys mit Version und letztem Abgleich auf einen Blick",
       "Einstellungen neu geordnet: vier Bereiche, der aktuelle Stand steht direkt dabei",
       "Bei jedem Update steht kurz da, was neu ist"
+    ],
+    "server": [
+      "Erkennt, wenn zwei Handys denselben Eintrag verschieden geändert haben"
     ]
   },
   {
     "version": "0.2.1",
     "items": [
       "Android fragt jetzt vor jedem Update nach, bevor es installiert wird"
-    ]
+    ],
+    "server": []
   },
   {
     "version": "0.2.0",
@@ -63,12 +89,14 @@ export const CHANGES = [
       "Uhrzeiten mit Drehrädern und Tasten für 5 Minuten früher oder später",
       "Zwei Farbwelten je Kind: Tiefviolett und Pflaume, hell und dunkel",
       "Updates direkt in der App, mit Prüfsumme und Signaturprüfung"
-    ]
+    ],
+    "server": []
   },
   {
     "version": "0.1.0",
     "items": [
       "Erste Fassung unter dem Arbeitstitel lulltide: Schlaf, Stillen, Flasche, Brei und Windeln, Vorhersage nach Wochenalter, Auswertung, Rotlicht, Abgleich zweier Handys"
-    ]
+    ],
+    "server": []
   }
 ];

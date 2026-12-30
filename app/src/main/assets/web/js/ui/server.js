@@ -1,14 +1,14 @@
 import { html, useState } from '../../vendor/preact-htm.js';
 import * as native from '../native.js';
 import { DAY } from '../time.js';
-import { serverHints, serverNews } from '../server.js';
+import { serverChanges, serverHints, serverNews } from '../server.js';
 import { Sheet, Switch, phoneName, useApp } from './common.js';
 import { Icon } from './icons.js';
 
-/** Befehle fürs Terminal, eine Zeile je Befehl. @param {{lines:string[]}} p */
+/** Befehle fürs Terminal, eine Zeile je Befehl. Lange Pfade brechen nur nach / und Punkt um. @param {{lines:string[]}} p */
 export function Commands({ lines }) {
   const { toast } = useApp();
-  return html`<div class="cmds"><code>${lines.map((l) => html`<span>${l}</span>`)}</code>
+  return html`<div class="cmds"><code>${lines.map((l) => html`<span>${l.split(' ').map((w, i) => html`${i ? ' ' : ''}<i>${w.split(/(?<=[/.])/).map((x) => html`${x}<wbr />`)}</i>`)}</span>`)}</code>
     <button class="link" onClick=${() => { native.copy(lines.join('\n')); toast({ text: 'Befehle kopiert' }); }}>Kopieren</button></div>`;
 }
 
@@ -16,14 +16,25 @@ export function Commands({ lines }) {
 export function ServerCard() {
   const { store, now, openSheet } = useApp();
   const h = serverNews(store, now);
+  const up = store.settings.serverUpdated;
+  // Nach dem Update: Was hat es gebracht?
+  if (!h && up && store.settings.serverHints) {
+    const version = store.settings.server?.version ?? '';
+    return html`<section class="ask" aria-label="Server aktualisiert"><h2>Der Server läuft jetzt mit ${version}</h2>
+      <${News} items=${serverChanges(up.since, version)} />
+      <div class="chips"><button class="go" onClick=${() => store.set({ serverUpdated: null })}>Alles klar</button></div></section>`;
+  }
   if (!h) return null;
   const later = () => store.set({ serverSnooze: { ...store.settings.serverSnooze, [h.id]: now + (h.snooze ?? DAY) } });
   return html`<section class="ask" aria-label="Hinweis zum Abgleich"><h2>${h.title}</h2>
     <div class="chips"><button class="go" onClick=${() => openSheet({ kind: 'server', id: h.id })}>${h.commands ? 'Was tun?' : 'Mehr dazu'}</button><button onClick=${later}>Später</button></div></section>`;
 }
 
+/** @param {{items:string[]}} p */
+const News = ({ items }) => (items.length ? html`<ul class="notes">${items.map((t) => html`<li>${t}</li>`)}</ul>` : null);
+
 /** Ein Hinweis in voller Länge. @param {{h:import('../server.js').Hint}} p */
-export const HintBody = ({ h }) => html`<p>${h.text}</p>${h.commands ? html`<${Commands} lines=${h.commands} />` : null}`;
+export const HintBody = ({ h }) => html`${h.news?.length ? html`<p>Das bringt es:</p><${News} items=${h.news} />` : null}<p>${h.text}</p>${h.commands ? html`<${Commands} lines=${h.commands} />` : null}`;
 
 /** Ein Hinweis mit Anleitung. @param {{id:string}} p */
 export function ServerSheet({ id }) {

@@ -2,6 +2,15 @@
 
 Versionen nach [SemVer](https://semver.org/lang/de/). Der Abschnitt einer Version erscheint auch in der App, sobald sie als Update bereitliegt.
 
+## 0.5.1
+
+- Befehle für den Server beginnen mit dem richtigen Ordner
+- Auch Server-Updates zeigen vorher und nachher, was sich ändert
+
+### Server
+
+- Sagt der App, in welchem Ordner er liegt
+
 ## 0.5.0
 
 - Geschwister auf einen Blick: Wer schläft, wer wird müde? Timer, Erinnerungen und Widget gelten jetzt für alle Kinder
@@ -11,6 +20,14 @@ Versionen nach [SemVer](https://semver.org/lang/de/). Der Abschnitt einer Versio
 - Vergessene Timer: Die App fragt nach und hilft, das Ende einzutragen
 - Ans Trinken erinnern: nachts auf Wunsch still, bei Geschwistern je Kind einstellbar
 - Die Auswertung bleibt auch nach Jahren schnell
+
+### Server
+
+- Spricht verschlüsselt mit den Handys
+- Repariert eine beschädigte Datenbank selbst und holt sich den Rest von den Handys
+- Verliert nach dem Zurückspielen einer Sicherung keine Einträge mehr
+- Merkt, wenn der Speicher voll ist, und sagt es der App
+- Stoppt sofort, hält seine Protokolle klein und läuft mit weniger Rechten
 
 ## 0.4.1
 
@@ -28,6 +45,11 @@ Versionen nach [SemVer](https://semver.org/lang/de/). Der Abschnitt einer Versio
 - Bei jedem Eintrag steht, wenn er vom anderen Handy kommt
 - Hinweis, wenn Android die App im Hintergrund ausbremst
 
+### Server
+
+- Einladungsseite für den QR-Code
+- Sichert seine Datenbank jeden Tag
+
 ## 0.3.0
 
 - Zwei Handys: Ändert ihr denselben Eintrag, führt die App beide Stände zusammen und fragt nur nach, wenn sie sich widersprechen
@@ -37,6 +59,10 @@ Versionen nach [SemVer](https://semver.org/lang/de/). Der Abschnitt einer Versio
 - Alle verbundenen Handys mit Version und letztem Abgleich auf einen Blick
 - Einstellungen neu geordnet: vier Bereiche, der aktuelle Stand steht direkt dabei
 - Bei jedem Update steht kurz da, was neu ist
+
+### Server
+
+- Erkennt, wenn zwei Handys denselben Eintrag verschieden geändert haben
 
 ## 0.2.1
 

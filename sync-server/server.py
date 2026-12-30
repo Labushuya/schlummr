@@ -10,7 +10,7 @@ für das zweite Handy, /health sagt, ob Datenbank und Speicher in Ordnung sind. 
 Ist sie beschädigt, legt er sie beiseite, nimmt die letzte gute Sicherung und bekommt den Rest von den Handys.
 
 Umgebung: SCHLUMMR_TOKEN (Pflicht, mind. 16 Zeichen), SCHLUMMR_DB, SCHLUMMR_PORT, SCHLUMMR_BACKUP (Ordner, sonst „backups“ neben der
-Datenbank), SCHLUMMR_WEB (optional: Web-Ordner ausliefern)
+Datenbank), SCHLUMMR_WEB (optional: Web-Ordner ausliefern), SCHLUMMR_FOLDER (Ordner auf dem Gerät, nur zur Anzeige in der App)
 """
 import hashlib
 import hmac
@@ -30,7 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 # Steigt nur, wenn sich hier etwas ändert. Die App vergleicht mit SERVER in js/server.js und sagt Bescheid.
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 PROTOCOL = 2
 MAX_BODY = 8 * 1024 * 1024
 MAX_PLAIN = 64 * 1024 * 1024
@@ -296,7 +296,7 @@ class Db:
         return {
             "v": PROTOCOL, "join": True, "server": self.server, "now": now, "cursor": upto, "changes": list(answer.values()),
             "conflicts": list(conflicts.values()), "devices": self.devices(), "version": VERSION, "built": BUILT, "saved": self.saved,
-            "free": self.free() // MB, "low": self.free() < FREE_LOW,
+            "folder": FOLDER, "free": self.free() // MB, "low": self.free() < FREE_LOW,
         }
 
     def devices(self):
@@ -321,6 +321,7 @@ def built():
 
 
 BUILT = built()
+FOLDER = os.environ.get("SCHLUMMR_FOLDER", "")[:300]
 
 
 def number(v):
