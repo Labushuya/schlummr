@@ -16,6 +16,7 @@ const { Store } = await import('../app/src/main/assets/web/js/store.js');
 const { NONE, open, seal } = await import('../app/src/main/assets/web/js/seal.js');
 const { SERVER, goTo, serverChanges, serverHints, serverNews } = await import('../app/src/main/assets/web/js/server.js');
 const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
 
 function make(t0 = Date.now()) {
   const s = new Store(() => s.t);
@@ -278,9 +279,31 @@ test('Server: Einladungsseite, tägliche Sicherung, neue Eintragsarten', async (
   assert.deepEqual(b.events.map((e) => e.type).sort(), ['growth', 'pump']);
 });
 
+test('Gesundheit: Plan, Gabe und Termin laufen über einen Server, der sie noch nicht kennt', async (t) => {
+  const { url } = await server(t, 18807);
+  const [a, b] = [make(), make()];
+  const c = a.saveChild({ name: 'Kind', birth: '2026-11-02' });
+  const plan = a.add(c.id, 'plan', a.t - 2 * DAY, a.t - 2 * DAY, { name: 'Vitamin D', mode: 'daily', times: [0], remind: true, ended: false });
+  await a.connect(url, TOKEN);
+  await b.connect(url, TOKEN);
+  await settle(a, b);
+  assert.equal(b.plans(c.id)[0].data.name, 'Vitamin D');
+  assert.equal(b.events.length, 0, 'ein Plan ist kein Ereignis');
+  // Eine Gabe hier ist auch dort eingetragen
+  a.add(c.id, 'med', a.t, a.t, { plan: plan.id, name: 'Vitamin D' });
+  // Beide tragen denselben Termin ein, bevor sie sich abgleichen: Es bleibt einer, der neuere
+  a.saveCare(c.id, 'u4', { planned: a.t + 9 * DAY });
+  b.t += 1000;
+  b.saveCare(c.id, 'u4', { planned: b.t + 10 * DAY });
+  await settle(a, b);
+  assert.deepEqual(b.events.map((e) => e.type), ['med']);
+  assert.equal([...a.records.values()].filter((r) => r.type === 'care').length, 1);
+  assert.equal(a.care(c.id).get('u4').data.planned, b.t + 10 * DAY);
+  assert.deepEqual(content(a), content(b));
+});
+
 const hex = (b) => Buffer.from(b).toString('hex');
 const bytes = (h) => new Uint8Array(Buffer.from(h, 'hex'));
-const DAY = 24 * 60 * MIN;
 /** Einfacher Webserver, der sich als Abgleich-Server ausgibt. */
 async function impostor(t, port, answer) {
   const seen = [];

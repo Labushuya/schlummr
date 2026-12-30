@@ -1,6 +1,7 @@
 import { html, createContext, useContext, useEffect, useRef, useState } from '../../vendor/preact-htm.js';
-import { clock, dayName, duration, startOfDay, MIN } from '../time.js';
-import { AMOUNT, BOTTLE, PUMP, STOOL, TEXTURE, cm, kg } from '../labels.js';
+import { clock, dateOf, dayName, duration, startOfDay, MIN } from '../time.js';
+import { AMOUNT, BOTTLE, PUMP, STOOL, TEXTURE, careTitle, cm, kg } from '../labels.js';
+import { degrees, partName, planText } from '../health.js';
 import { sideTotals } from '../rhythm.js';
 import { Badge, Icon } from './icons.js';
 
@@ -31,13 +32,13 @@ export const Choice = ({ options, value, onChange, label }) => html`<div class="
   ${options.map(([v, text]) => html`<button role="radio" aria-checked=${v === value} class=${v === value ? 'on' : ''} onClick=${() => onChange(v)}>${text}</button>`)}
 </div>`;
 
-/** Zahl mit großen Plus-/Minus-Tasten. @param {{value:number, step:number, min:number, max:number, unit:string, onChange:(v:number)=>void, label:string}} p */
-export function Stepper({ value, step, min, max, unit, onChange, label }) {
+/** Zahl mit großen Plus-/Minus-Tasten. @param {{value:number, step:number, min:number, max:number, unit:string, onChange:(v:number)=>void, label:string, show?:(v:number)=>string}} p */
+export function Stepper({ value, step, min, max, unit, onChange, label, show = String }) {
   const set = (/** @type {number} */ v) => onChange(Math.min(max, Math.max(min, v)));
   return html`<div class="stepper" role="group" aria-label=${label}>
-    <button onClick=${() => set(value - step)} aria-label=${`${step} ${unit} weniger`}>−</button>
-    <output><b>${value}</b> ${unit}</output>
-    <button onClick=${() => set(value + step)} aria-label=${`${step} ${unit} mehr`}>+</button>
+    <button onClick=${() => set(value - step)} aria-label=${`${show(step)} ${unit} weniger`}>−</button>
+    <output><b>${show(value)}</b> ${unit}</output>
+    <button onClick=${() => set(value + step)} aria-label=${`${show(step)} ${unit} mehr`}>+</button>
   </div>`;
 }
 
@@ -49,6 +50,7 @@ export const Switch = ({ on, onChange, label, hint }) => html`<label class="swit
 
 /** Farbe und Zeichen eines Eintrags, überall gleich. @param {import('../rhythm.js').Event} e */
 export function toneOf(e) {
+  if (e.type === 'plan') return 'med';
   if (e.type === 'diaper') return e.data.wet && e.data.dirty ? 'both' : e.data.dirty ? 'dirty' : e.data.wet ? 'wet' : 'dry';
   return e.type;
 }
@@ -79,6 +81,14 @@ export function describe(e, now) {
       return { ...base, title: `Abgepumpt, ${e.data.ml} ml`, detail: PUMP[e.data.side] ?? '' };
     case 'growth':
       return { ...base, title: [e.data.g && kg(e.data.g), e.data.mm && cm(e.data.mm)].filter(Boolean).join(', ') || 'Gemessen', detail: e.data.head ? `Kopfumfang ${cm(e.data.head)}` : '' };
+    case 'temp':
+      return { ...base, title: degrees(e.data.c), detail: { po: 'im Po', ear: 'im Ohr', head: 'an der Stirn', arm: 'unter der Achsel' }[/** @type {'po'} */ (e.data.site)] ?? '' };
+    case 'med':
+      return { ...base, title: e.data.name || 'Medikament', detail: e.data.dose ?? '' };
+    case 'plan':
+      return { ...base, title: /** @type {any} */ (e).data.name, detail: planText(/** @type {any} */ (e).data) };
+    case 'care':
+      return { ...base, title: careTitle(e), when: '', detail: e.data.done ? (e.data.got ?? []).map(partName).join(', ') : e.data.planned ? `Termin am ${dateOf(e.data.planned)}, ${clock(e.data.planned)}` : e.data.skip ? 'Nicht vorgesehen' : '' };
     default:
       return { ...base, title: 'Aufgewacht' };
   }
@@ -88,7 +98,7 @@ export function describe(e, now) {
 export function whenLong(e, now) {
   const { when } = describe(e, now);
   const at = e.end ?? (e.type === 'sleep' || e.type === 'breast' ? now : e.start);
-  return at < startOfDay(now) ? `${dayName(at, now)}, ${when}` : when;
+  return at < startOfDay(now) || !when ? [dayName(at, now), when].filter(Boolean).join(', ') : when;
 }
 
 /** @param {import('../store.js').Store} store @param {string} [id] */
@@ -105,7 +115,7 @@ export function EventRow({ e, ago = false }) {
   return html`<li><button class="event" onClick=${() => openSheet({ kind: 'edit', id: e.id })}>
     <${Badge} tone=${d.tone} name=${d.glyph} />
     <span class="event-main"><span class="event-text"><span>${d.title}</span>${small ? html`<small>${small}</small>` : null}${who ? html`<small class="who-by"><${Icon} name="phone" size=${14} />${who}</small>` : null}</span>
-    <span class="event-when">${d.when}${ago && now - e.start < 86_400_000 ? html`<small>${now - (e.end ?? e.start) < MIN ? 'gerade' : `vor ${duration(now - (e.end ?? e.start))}`}</small>` : null}</span></span>
+    <span class="event-when">${d.when}${ago && d.when && now - e.start < 86_400_000 ? html`<small>${now - (e.end ?? e.start) < MIN ? 'gerade' : `vor ${duration(now - (e.end ?? e.start))}`}</small>` : null}</span></span>
   </button></li>`;
 }
 

@@ -1,5 +1,7 @@
 // Gemeinsame Bezeichnungen für Oberfläche und Export.
 
+import { CARE, degrees, partName } from './health.js';
+
 /** @type {Record<string,string>} */
 export const BOTTLE = { pre: 'Säuglingsmilch', mumi: 'Muttermilch', other: 'Anderes' };
 /** @type {Record<string,string>} */
@@ -9,13 +11,18 @@ export const TEXTURE = { liquid: 'flüssig', soft: 'breiig', firm: 'fest' };
 export const SIDE = { L: 'Links', R: 'Rechts' };
 /** Beim Abpumpen. @type {Record<string,string>} */
 export const PUMP = { L: 'Links', B: 'Beide', R: 'Rechts' };
-export const TYPE = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', solid: 'Brei', diaper: 'Windel', wake: 'Aufgewacht', pump: 'Abpumpen', growth: 'Gewicht und Größe' };
+export const TYPE = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', solid: 'Brei', diaper: 'Windel', wake: 'Aufgewacht', pump: 'Abpumpen', growth: 'Gewicht und Größe', temp: 'Temperatur', med: 'Medikament', care: 'Vorsorge' };
 
 const num = (/** @type {number} */ n, /** @type {number} */ digits) => n.toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: digits });
 /** @param {number} g */
 export const kg = (g) => `${(g / 1000).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} kg`;
 /** @param {number} mm */
 export const cm = (mm) => `${num(mm / 10, 1)} cm`;
+
+/** @param {any} e */
+export const careTitle = (e) => CARE[e.data.key] ?? 'Vorsorge';
+/** Was dabei gemacht wurde. @param {any} e */
+export const careText = (e) => [careTitle(e), ...(e.data.got ?? []).map(partName)].join('; ');
 
 /** Ein Eintrag in zwei, drei Wörtern, fürs Widget. @param {any} e */
 export function brief(e) {
@@ -27,6 +34,9 @@ export function brief(e) {
     case 'diaper': return e.data.wet && e.data.dirty ? 'Windel klein und groß' : e.data.dirty ? 'Windel groß' : e.data.wet ? 'Windel klein' : 'Windel trocken';
     case 'pump': return `abgepumpt ${e.data.ml} ml`;
     case 'growth': return 'gemessen';
+    case 'temp': return degrees(e.data.c);
+    case 'med': return e.data.name;
+    case 'care': return careTitle(e);
     default: return 'aufgewacht';
   }
 }

@@ -94,6 +94,9 @@ export function looksDouble(a, b, now) {
     case 'pump': return gap <= 15 * MIN;
     case 'solid': return gap <= 20 * MIN;
     case 'growth': return gap <= 60 * MIN;
+    case 'temp': return gap <= 5 * MIN;
+    // Dasselbe Mittel kurz hintereinander: Hier lohnt sich die Frage besonders
+    case 'med': return gap <= 60 * MIN && (a.data.plan ? a.data.plan === b.data.plan : (a.data.name ?? '').trim().toLowerCase() === (b.data.name ?? '').trim().toLowerCase());
     case 'sleep':
     case 'breast': {
       const [ea, eb] = [a.end ?? now, b.end ?? now];

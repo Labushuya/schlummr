@@ -12,12 +12,21 @@ Die Tabellen stehen in `assets/web/js/rhythm.js` (`ANCHORS`, `NAPS`, `TOTAL`). Z
 | Wachphasen | [Cleveland Clinic](https://health.clevelandclinic.org/wake-windows-by-age), Wochenwerte nach der Übersicht oben | **Erfahrungswerte.** Kaum Forschung, siehe [Care.com](https://www.care.com/c/wake-windows-by-age/) |
 | 8 bis 12 Stillmahlzeiten, ab Tag 5 bis 6 etwa 5 bis 6 nasse Windeln | [Universitätsklinikum Tübingen](https://www.medizin.uni-tuebingen.de/files/view/E41WB9nbrJ3qr4KV8wRqjXxk/Stillmen%C3%BC.pdf) | Klinikempfehlung |
 | Heller Stuhl innerhalb von 24 h ärztlich zeigen | [Stiftung Kindergesundheit](https://www.kindergesundheit.de/Info/Aktuelles/Archiv/News/_docs/Newsletter_02_1.pdf) | Früherkennung, Stuhlfarbkarte im U-Heft |
+| U-Untersuchungen U1 bis U9 mit Toleranzen, auch bei Frühgeborenen dieselben Zeiträume | [Kinder-Richtlinie des G-BA](https://www.g-ba.de/richtlinien/15/), § 2, geprüft am [Beschluss vom 20.08.2026](https://www.g-ba.de/downloads/39-261-7982/2026-08-20_Kinder-RL_Einfuehrung-U10-Dokumentation-J1-WZ.pdf). „3. Lebensmonat“ beginnt mit zwei vollendeten Monaten | Richtlinie |
+| Impftermine: Rotaviren ab 6 Wochen, 6-fach und Pneumokokken mit 2, 4 und 11 Monaten, Meningokokken B mit 2, 4 und 12, Masern-Mumps-Röteln und Windpocken mit 11 und 15 Monaten, Zusatzdosis mit 3 Monaten für Frühgeborene | [Empfehlungen der STIKO 2026, Epid. Bulletin 4/2026](https://www.rki.de/DE/Aktuelles/Publikationen/Epidemiologisches-Bulletin/2026/04_26.pdf?__blob=publicationFile&v=3), Monate zusätzlich abgeglichen mit der [KV Bayerns](https://www.kvb.de/fileadmin/kvb/Mitglieder/Verordnungen/VO-aktuell/2025-DS/KVB-VA-251212-WIS-Impfungen-vervollstaendigen.pdf) | Empfehlung |
+| RSV-Prophylaxe: April bis September geboren im Herbst, sonst bald nach der Geburt | STIKO 2026, zuletzt angepasst in [Epid. Bulletin 37/2026](https://www.rki.de/DE/Aktuelles/Publikationen/Epidemiologisches-Bulletin/2026/37_26.html) | Empfehlung |
+| Erhöhte Temperatur ab 37,6 °C, Fieber ab 38,5, hohes Fieber ab 39, unter drei Monaten ab 38,0 gleich ärztlich zeigen, unter zwei Jahren nach einem Tag, danach nach drei Tagen | [Bundesinstitut für Öffentliche Gesundheit](https://www.kindergesundheit-info.de/fileadmin/user_upload/kindergesundheit-info.de/Infografiken/Infografiken_als_PDF/Fieber-bei-Kindern_BIOEG_kindergesundheit-info.pdf) | Behörde |
+| Vitamin D täglich bis zum zweiten erlebten Frühsommer, Warnung vor Überdosierung | [Bundesinstitut für Risikobewertung, Mitteilung 045/2026](https://www.bfr.bund.de/mitteilung/vitamin-d-vergiftung-bei-saeuglingen/) | Behörde |
+
+Ändern sich Kinder-Richtlinie oder Impfkalender (die STIKO veröffentlicht jeden Januar), müssen `VISITS` und `SHOTS` in `js/health.js` mit.
 
 ## Eigene Annahmen ohne Quelle
 
 - Übliche Bettzeit nach Alter (22 Uhr bei Neugeborenen bis etwa 19:30 mit sechs Monaten)
 - Nachfrage bei vergessenen Timern: Schlaf am Tag nach 5, nachts nach 14 Stunden, Stillen nach 90 Minuten
 - Ans Trinken wird mit Geschwistern von selbst nur im ersten Lebensjahr erinnert
+- Hinweis auf Untersuchungen und Impfungen ab zwei Wochen vor dem Zeitraum. Impfhinweise bleiben ein bis acht Monate stehen, der RSV-Hinweis bis Ende März, danach steht dort „Nicht eingetragen“
+- Eine Gabe zählt ab zwei Stunden vor der geplanten Uhrzeit, bei mehreren am Tag höchstens ab einem Drittel des Abstands
 - Dauer eines Nickerchens, aus Tagschlaf geteilt durch Anzahl abgeleitet
 - Erste Wachphase am Tag 10 % kürzer, letzte vor der Nacht 12 % länger (erst ab 12 Wochen)
 - Nach einem Nickerchen unter drei Vierteln eines Zyklus wird die nächste Wachphase 15 % kürzer angesetzt

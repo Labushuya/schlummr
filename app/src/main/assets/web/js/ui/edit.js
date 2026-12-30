@@ -2,14 +2,16 @@ import { html, useState } from '../../vendor/preact-htm.js';
 import { HOUR, MIN, clock, duration } from '../time.js';
 import { ageOf, sideTotals } from '../rhythm.js';
 import { AMOUNT, BOTTLE, PUMP, STOOL, TEXTURE, TYPE, stoolHint } from '../labels.js';
+import { SITE, degrees, doseWarning, tempHint } from '../health.js';
 import { Choice, Sheet, Stepper, glyphOf, phoneName, toneOf, useApp } from './common.js';
+import { CareSheet } from './health.js';
 import { Badge, Glyph } from './icons.js';
 import { TimeField } from './time-input.js';
 
 /** Was soll nachgetragen werden? */
 export function PickSheet() {
   const { closeSheet, openSheet } = useApp();
-  const items = [['sleep', 'Schlaf', 'sleep'], ['breast', 'Stillen', 'breast'], ['bottle', 'Flasche', 'bottle'], ['solid', 'Brei', 'solid'], ['wet', 'Windel', 'diaper'], ['pump', 'Abpumpen', 'pump'], ['growth', 'Gewicht, Größe', 'growth'], ['wake', 'Aufgewacht', 'wake']];
+  const items = [['sleep', 'Schlaf', 'sleep'], ['breast', 'Stillen', 'breast'], ['bottle', 'Flasche', 'bottle'], ['solid', 'Brei', 'solid'], ['wet', 'Windel', 'diaper'], ['pump', 'Abpumpen', 'pump'], ['growth', 'Gewicht, Größe', 'growth'], ['wake', 'Aufgewacht', 'wake'], ['temp', 'Temperatur', 'temp'], ['med', 'Medikament', 'med']];
   return html`<${Sheet} title="Nachtragen" onClose=${closeSheet}>
     <div class="grid3">${items.map(([tone, label, type]) => html`<button onClick=${() => openSheet({ kind: 'new', type })}><${Badge} tone=${tone} size=${58} /><b>${label}</b></button>`)}</div>
   <//>`;
@@ -25,6 +27,8 @@ function draft(type, t) {
     case 'pump': return { ...base, data: { ml: 80, side: 'B' } };
     case 'solid': return { ...base, data: { food: '', amount: 'some' } };
     case 'diaper': return { ...base, data: { wet: true, dirty: false } };
+    case 'temp': return { ...base, data: { c: 370, site: 'po' } };
+    case 'med': return { ...base, data: { name: '', dose: '' } };
     default: return base;
   }
 }
@@ -52,6 +56,29 @@ function GrowthFields({ data, onChange }) {
   };
   return html`${GROWTH.map(([k, label, f, , , hint]) => html`<label class="field"><span>${label}</span><input type="text" inputmode="decimal" autocomplete="off" maxlength="7" placeholder=${hint} value=${text[k]} onInput=${(/** @type {any} */ x) => type(k, f, x.target.value)} /></label>`)}`;
 }
+/** @param {{e:any, onChange:(p:any)=>void}} p */
+function TempFields({ e, onChange }) {
+  const { store } = useApp();
+  const { c, site } = e.data;
+  const hint = store.child ? tempHint(c, site, store.child, e.start) : null;
+  return html`<div class="temp"><${Stepper} label="Temperatur" value=${c} step=${1} min=${340} max=${425} unit="°C" show=${(/** @type {number} */ v) => degrees(v).replace(' °C', '')} onChange=${(/** @type {number} */ v) => onChange({ c: v })} />
+      <input type="range" min="350" max="415" value=${c} aria-label="Temperatur grob einstellen" onInput=${(/** @type {any} */ x) => onChange({ c: Number(x.target.value) })} /></div>
+    <${Choice} label="Gemessen" value=${site} onChange=${(/** @type {string} */ v) => onChange({ site: v })} options=${Object.entries(SITE)} />
+    ${hint?.text ? html`<p class=${hint.level === 'fever' || hint.level === 'high' ? 'note' : 'quiet'} role=${hint.urgent ? 'alert' : null}>${hint.text}</p>` : null}`;
+}
+
+/** Welches Mittel? Angelegte zum Antippen, alles andere mit Namen. @param {{e:any, onChange:(p:any)=>void}} p */
+function MedFields({ e, onChange }) {
+  const { store, now } = useApp();
+  const plans = store.plans(e.child).filter((p) => !p.data.ended || p.id === e.data.plan);
+  const plan = plans.find((p) => p.id === e.data.plan);
+  const warn = plan ? doseWarning(plan, store.events, Math.min(e.start, now), e.id) : '';
+  return html`${plans.length ? html`<div class="pills" role="radiogroup" aria-label="Mittel">${plans.map((p) => html`<button role="radio" aria-checked=${p === plan} class=${p === plan ? 'on' : ''} onClick=${() => onChange({ plan: p.id, name: p.data.name, dose: p.data.dose ?? '' })}>${p.data.name}</button>`)}
+      <button role="radio" aria-checked=${!plan} class=${plan ? '' : 'on'} onClick=${() => plan && onChange({ plan: undefined, name: '', dose: '' })}>Anderes</button></div>` : null}
+    ${plan ? null : html`<label class="field"><span>Name</span><input type="text" value=${e.data.name} maxlength="60" autocomplete="off" onInput=${(/** @type {any} */ x) => onChange({ name: x.target.value })} /></label>`}
+    <label class="field"><span>Menge</span><input type="text" value=${e.data.dose ?? ''} maxlength="60" autocomplete="off" onInput=${(/** @type {any} */ x) => onChange({ dose: x.target.value })} /></label>
+    ${warn ? html`<p class="note" role="alert">${warn}</p>` : null}`;
+}
 /** Noch nichts eingetragen: Speichern geht nicht, aber ohne Ermahnung. */
 const EMPTY = ' ';
 /** @param {any} data */
@@ -62,8 +89,15 @@ function growthError(data) {
   return bad ? `Stimmt der Wert bei „${bad[1]}“?` : '';
 }
 
-/** Anlegen und Ändern in einem Blatt. finish: Timer beenden und dabei das Ende einstellen. @param {{id?:string, type?:string, finish?:boolean}} p */
-export function EditSheet({ id, type, finish = false }) {
+/** Anlegen und Ändern in einem Blatt. @param {{id?:string, type?:string, finish?:boolean, plan?:string}} p */
+export function EditSheet(p) {
+  const rec = useApp().store.records.get(p.id ?? '');
+  // Vorsorge hat ein eigenes Blatt mit Termin und Impfungen
+  return rec?.type === 'care' ? html`<${CareSheet} careKey=${rec.data.key} />` : html`<${EventSheet} ...${p} />`;
+}
+
+/** finish: Timer beenden und dabei das Ende einstellen. plan: angelegtes Medikament. @param {{id?:string, type?:string, finish?:boolean, plan?:string}} p */
+function EventSheet({ id, type, finish = false, plan }) {
   const { store, now, closeSheet, toast } = useApp();
   const orig = id ? store.records.get(id) : null;
   const [e, setE] = useState(() => {
@@ -76,8 +110,11 @@ export function EditSheet({ id, type, finish = false }) {
     }
     if (orig) return orig;
     const d = { ...draft(type ?? 'sleep', Math.floor(now / MIN) * MIN), child: store.child?.id };
-    // Beim Abpumpen mit den letzten Angaben beginnen
-    const last = type === 'pump' ? store.lastOf(d.child ?? '', ['pump']) : null;
+    // Mit den letzten Angaben beginnen, bei der Temperatur nur mit der Stelle
+    const last = type === 'pump' || type === 'temp' ? store.lastOf(d.child ?? '', [type]) : null;
+    if (type === 'temp') return { ...d, data: { ...d.data, site: last?.data.site ?? d.data.site } };
+    const med = type === 'med' ? store.records.get(plan ?? '') ?? store.plans(d.child ?? '').find((x) => !x.data.ended) : null;
+    if (med) return { ...d, data: { plan: med.id, name: med.data.name, dose: med.data.dose ?? '' } };
     return last ? { ...d, data: { ...last.data } } : d;
   });
   const t0 = e.type === 'breast' ? sideTotals(e, now) : { L: 0, R: 0 };
@@ -101,6 +138,7 @@ export function EditSheet({ id, type, finish = false }) {
   if (!error && e.type === 'breast' && !live && mins.L + mins.R <= 0) error = 'Bitte mindestens eine Minute angeben.';
 
   if (!error && e.type === 'growth') error = growthError(e.data);
+  if (!error && e.type === 'med' && !e.data.name?.trim()) error = EMPTY;
 
   const setStart = (/** @type {number} */ start) => {
     if (!isSleep || live) return setE({ ...e, start });
@@ -113,6 +151,7 @@ export function EditSheet({ id, type, finish = false }) {
   const save = () => {
     const rec = { ...e, note: (e.note ?? '').trim() };
     if (!isSleep && rec.type !== 'breast') rec.end = rec.start;
+    if (rec.type === 'med') rec.data = { ...rec.data, name: rec.data.name.trim(), dose: (rec.data.dose ?? '').trim() };
     if (rec.type === 'breast' && !live && (touched || finish || rec.start !== orig?.start)) {
       const first = rec.data.segments[0]?.side ?? 'L';
       let t = rec.start;
@@ -139,7 +178,7 @@ export function EditSheet({ id, type, finish = false }) {
   const tone = toneOf(e);
   const hint = e.type === 'diaper' && e.data.dirty && store.child ? stoolHint(e.data.color, ageOf(store.child, now).days) : '';
 
-  return html`<${Sheet} title=${finish ? `${name} beenden` : id ? `${name} ändern` : `${name} nachtragen`} tone=${glyphOf(tone)} onClose=${closeSheet}>
+  return html`<${Sheet} title=${finish ? `${name} beenden` : id ? `${name} ändern` : `${name} ${e.type === 'temp' || e.type === 'med' ? 'eintragen' : 'nachtragen'}`} tone=${glyphOf(tone)} onClose=${closeSheet}>
     ${e.type === 'diaper' ? html`<${DiaperToggle} data=${e.data} onChange=${data} />` : null}
     <${TimeField} label=${isSleep ? 'Eingeschlafen' : e.type === 'breast' ? 'Beginn' : 'Uhrzeit'} value=${e.start} now=${now} onChange=${setStart} />
     ${isSleep ? live
@@ -153,6 +192,8 @@ export function EditSheet({ id, type, finish = false }) {
       <${Choice} label="Inhalt" value=${e.data.what} onChange=${(/** @type {string} */ what) => data({ what })} options=${Object.entries(BOTTLE)} />` : null}
     ${e.type === 'pump' ? html`<${Stepper} label="Menge" value=${e.data.ml} step=${10} min=${5} max=${500} unit="ml" onChange=${(/** @type {number} */ ml) => data({ ml })} />
       <${Choice} label="Seite" value=${e.data.side} onChange=${(/** @type {string} */ side) => data({ side })} options=${Object.entries(PUMP)} />` : null}
+    ${e.type === 'temp' ? html`<${TempFields} e=${e} onChange=${data} />` : null}
+    ${e.type === 'med' ? html`<${MedFields} e=${e} onChange=${data} />` : null}
     ${e.type === 'growth' ? html`<${GrowthFields} data=${e.data} onChange=${data} />` : null}
     ${e.type === 'solid' ? html`<label class="field"><span>Was gab es?</span><input type="text" value=${e.data.food} maxlength="80" onInput=${(/** @type {any} */ x) => data({ food: x.target.value })} /></label>
       <${Choice} label="Menge" value=${e.data.amount} onChange=${(/** @type {string} */ amount) => data({ amount })} options=${Object.entries(AMOUNT)} />` : null}

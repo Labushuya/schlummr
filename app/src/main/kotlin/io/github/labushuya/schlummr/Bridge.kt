@@ -246,6 +246,12 @@ class Bridge(private val activity: MainActivity) : DataBridge(activity.applicati
         }
     }
 
+    // ---- Drucken
+    @JavascriptInterface
+    fun print(id: Int, title: String, html: String) = activity.runOnUiThread {
+        Printer.print(activity, title, html) { error -> if (error == null) resolve(id, "true") else reject(id, error) }
+    }
+
     // ---- Dateien über die Dateiauswahl des Systems, daher ohne Speicherrechte
     @JavascriptInterface
     fun exportFile(id: Int, name: String, mime: String, text: String) = pick(

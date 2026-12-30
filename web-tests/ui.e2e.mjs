@@ -29,7 +29,7 @@ async function phone({ at = AT, data = true, state = 'awake', w = 400, h = 860, 
   return p;
 }
 const theme = (p, t) => p.waitForFunction((x) => document.documentElement.dataset.theme === x, t, { timeout: 3000 });
-const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); } catch (e) { srv.kill(); console.error('FEHLER', name, e.message); process.exit(1); } };
+const step = async (name, fn) => { try { await fn(); console.log('ok  ', name); } catch (e) { srv.kill(); console.error('FEHLER', name, e.message, String(e.stack).match(/ui\.e2e\.mjs:\d+/g)?.[0] ?? ''); process.exit(1); } };
 
 await step('Ersteinrichtung mit Farbwelt und „Seit wann wach?“', async () => {
   const p = await phone({ data: false });
@@ -210,6 +210,109 @@ await step('Abpumpen, Gewicht und Größe eintragen und auswerten', async () => 
   // Älterer Eintrag zuletzt geändert: mit Tag
   await p.evaluate(() => { const s = globalThis.__schlummrStore; const e = s.events.find((x) => x.type === 'growth'); s.update(e.id, { note: 'U3' }); });
   assert.match(await p.locator('.last').innerText(), /Freitag, 18\. Dezember, 15:20/);
+});
+
+await step('Medikamente: anlegen, geben, erinnern, warnen', async () => {
+  const p = await phone();
+  await p.locator('.tabs').getByText('Gesundheit').click();
+  await p.getByRole('button', { name: 'Vitamin D anlegen' }).click();
+  assert.equal(await p.getByText('Empfohlen wird Vitamin D täglich').count(), 1);
+  await p.getByLabel('Menge pro Gabe, wie auf dem Rezept').fill('1 Tablette');
+  await p.getByLabel('1. Uhrzeit').fill('16:00');
+  await p.getByRole('button', { name: 'Speichern' }).click();
+  let l = await p.live();
+  assert.equal(l.reminders.filter((r) => r.key.startsWith('med.')).length, 3);
+  assert.equal(l.reminders.find((r) => r.key.startsWith('med.')).at, Date.parse('2026-12-25T16:00:00+01:00'));
+  // Zur Uhrzeit steht es auf der Startseite, ein Tipp trägt es ein
+  await p.min(45);
+  await p.locator('.tabs').getByText('Heute').click();
+  assert.match(await p.locator('.due').innerText(), /Vitamin D, 1 Tablette[\s\S]*Geplant für 16:00/);
+  assert.deepEqual((await p.live()).due.length, 1);
+  await p.locator('.due').getByText('Gegeben').click();
+  assert.equal(await p.locator('.due').count(), 0);
+  assert.match(await p.locator('.last').innerText(), /Vitamin D/);
+  assert.deepEqual((await p.live()).due, []);
+  // Ein zweites Mal am selben Tag fragt erst nach
+  await p.locator('.tabs').getByText('Gesundheit').click();
+  await p.locator('.med').getByText('Eintragen').click();
+  assert.equal(await p.getByText('Mehr ist für heute nicht eingeplant').count(), 1);
+  await p.locator('.sheet').getByLabel('Schließen').click();
+  // Bei Bedarf mit eigenem Abstand
+  await p.getByRole('button', { name: 'Anlegen' }).click();
+  await p.getByLabel('Name').fill('Fiebersaft');
+  await p.getByRole('radio', { name: 'Bei Bedarf' }).click();
+  await p.getByLabel('Abstand in Stunden').fill('sechs');
+  assert.ok(await p.getByRole('button', { name: 'Speichern' }).isDisabled());
+  await p.getByLabel('Abstand in Stunden').fill('6');
+  await p.getByRole('button', { name: 'Speichern' }).click();
+  await p.locator('.med', { hasText: 'Fiebersaft' }).getByText('Eintragen').click();
+  assert.match(await p.locator('.med', { hasText: 'Fiebersaft' }).innerText(), /Zuletzt 16:05, frühestens wieder ab 22:05/);
+  await p.locator('.toast').getByText('Rückgängig').click();
+  assert.match(await p.locator('.med', { hasText: 'Fiebersaft' }).innerText(), /Noch nicht gegeben/);
+  await p.getByLabel('Fiebersaft ändern').click();
+  await p.getByText('Mittel beenden').click();
+  assert.equal(await p.locator('.med').count(), 1);
+  await p.getByText('Beendet (1)').click();
+  assert.equal(await p.locator('.picklist').getByText('Fiebersaft').count(), 1);
+});
+
+await step('Temperatur: Fieber bei kleinen Babys fällt auf', async () => {
+  const p = await phone();
+  await p.getByText('Nachtragen').click();
+  await p.locator('.grid3').getByText('Temperatur').click();
+  assert.equal(await p.locator('.sheet .note').count(), 0);
+  await p.getByLabel('Temperatur grob einstellen').fill('379');
+  assert.equal(await p.locator('.sheet [role=alert]').count(), 0);
+  await p.getByLabel('0,1 °C mehr').click();
+  assert.match(await p.locator('.sheet [role=alert]').innerText(), /unter drei Monaten[\s\S]*116 117/);
+  await p.getByRole('button', { name: 'Speichern' }).click();
+  assert.match(await p.locator('.last').innerText(), /38,0 °C/);
+  await p.getByRole('button', { name: '+0,1 °C' }).click();
+  assert.match(await p.locator('.last').innerText(), /38,1 °C/);
+  await p.locator('.tabs').getByText('Gesundheit').click();
+  assert.equal(await p.locator('main [role=alert]').count(), 1);
+});
+
+await step('Vorsorge: Termin, Erinnerung am Vorabend, abhaken', async () => {
+  const p = await phone();
+  await p.locator('.tabs').getByText('Gesundheit').click();
+  await p.locator('.event', { hasText: 'U4' }).first().click();
+  assert.match(await p.locator('.sheet').innerText(), /8\. Dez\. 2026 bis 7\. Feb\. 2027/);
+  await p.getByRole('radio', { name: 'Termin' }).click();
+  await p.getByLabel('Tag').fill('2026-12-20');
+  assert.ok(await p.getByRole('button', { name: 'Speichern' }).isDisabled());
+  await p.getByLabel('Tag').fill('2026-12-26');
+  await p.getByLabel('Uhrzeit').fill('10:30');
+  await p.getByLabel('Fragen für den Termin').fill('Schläft abends schlecht ein');
+  await p.getByRole('button', { name: 'Speichern' }).click();
+  const r = (await p.live()).reminders.find((x) => x.key.startsWith('care.u4'));
+  assert.equal(r.at, Date.parse('2026-12-25T18:00:00+01:00'));
+  assert.equal(r.what, 'health');
+  await p.locator('.tabs').getByText('Heute').click();
+  assert.match(await p.locator('.home').innerText(), /U4\s*Morgen um 10:30/);
+  await p.min(24 * 60);
+  assert.match(await p.locator('.ask').innerText(), /War die U4 schon\?/);
+  await p.getByRole('button', { name: 'Ja, eintragen' }).click();
+  await p.getByRole('button', { name: 'Speichern' }).click();
+  assert.equal(await p.getByText('War die U4 schon?').count(), 0);
+  // Was sonst ansteht, lässt sich vertagen
+  await p.getByRole('button', { name: 'In zwei Wochen fragen' }).click();
+  assert.equal(await p.getByText('Schon einen Termin gemacht?').count(), 0);
+  await p.locator('.tabs').getByText('Verlauf').click();
+  await p.getByRole('radio', { name: 'Gesundheit' }).click();
+  await p.locator('.event', { hasText: 'U4' }).click();
+  assert.equal(await p.getByRole('radio', { name: 'Erledigt' }).getAttribute('aria-checked'), 'true');
+  await p.locator('.sheet').getByLabel('Schließen').click();
+  // Bericht für die Praxis, mit einem Kürzel aus der Benachrichtigung hierher
+  await p.evaluate(() => globalThis.__schlummr.onShortcut('health', 'kind-1'));
+  await p.getByRole('button', { name: 'Bericht' }).click();
+  await p.getByRole('radio', { name: '30 Tage' }).click();
+  await p.getByRole('button', { name: /Drucken/ }).click();
+  await p.waitForFunction(() => globalThis.__schlummrReport);
+  const html = await p.evaluate(() => globalThis.__schlummrReport);
+  assert.match(html, /<h1>Mila<\/h1>/);
+  assert.match(html, /Schläft abends schlecht ein/);
+  assert.match(html, /Tag für Tag/);
 });
 
 await step('Einträge im Kreis antippen', async () => {

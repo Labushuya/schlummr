@@ -4,7 +4,8 @@
 import * as native from './native.js';
 import { DAY, MIN, HOUR } from './time.js';
 import { looksDouble, looksTwin, merge3, sameContent } from './merge.js';
-import { PUMP } from './labels.js';
+import { PUMP, careText } from './labels.js';
+import { SITE } from './health.js';
 import { sideTotals } from './rhythm.js';
 import { newer } from './update.js';
 
@@ -26,6 +27,13 @@ export const DEFAULTS = {
   /** Bei Geschwistern: für wen erinnert wird. Ohne Angabe entscheidet das Alter, siehe wants() in live.js */
   sleepFor: /** @type {Record<string, boolean>} */ ({}),
   feedFor: /** @type {Record<string, boolean>} */ ({}),
+  /** An U-Untersuchungen und Impfungen denken, und bis wann das ruht (Schlüssel oder „all“). */
+  careHints: true,
+  careSnooze: /** @type {Record<string, number>} */ ({}),
+  /** Heute bewusst nicht gegeben: Mittel und geplante Zeit. */
+  medSkip: /** @type {Record<string, number>} */ ({}),
+  /** Zeitraum des letzten Berichts in Tagen. */
+  reportDays: 14,
   /** Timer, zu denen schon jemand „läuft noch“ gesagt hat, und bis wann das gilt. */
   stillGoing: /** @type {Record<string, number>} */ ({}),
   bottleMl: 90,
@@ -63,7 +71,7 @@ export const DEFAULTS = {
 /** @typedef {typeof DEFAULTS} Settings */
 
 /** Nur diese Schlüssel hängen am Gerät und wandern nicht in die Sicherung. */
-const DEVICE_ONLY = ['syncToken', 'syncTokenNext', 'syncSealed', 'server', 'serverUpdated', 'serverHints', 'serverSnooze', 'stillGoing', 'syncUrl', 'syncCursor', 'syncedAt', 'syncBackground', 'syncServer', 'deviceId', 'deviceName', 'devices', 'clashes', 'updateCheckedAt', 'update', 'seenVersion'];
+const DEVICE_ONLY = ['syncToken', 'syncTokenNext', 'syncSealed', 'server', 'serverUpdated', 'serverHints', 'serverSnooze', 'stillGoing', 'careSnooze', 'medSkip', 'syncUrl', 'syncCursor', 'syncedAt', 'syncBackground', 'syncServer', 'deviceId', 'deviceName', 'devices', 'clashes', 'updateCheckedAt', 'update', 'seenVersion'];
 
 /** Sprache zwischen App und Server. Ältere Server kennen nur „der Neuere gewinnt“. */
 export const PROTOCOL = 2;
@@ -133,10 +141,33 @@ export class Store {
   /** Alle nicht gelöschten Ereignisse, älteste zuerst. */
   get events() {
     if (this._eventsVersion !== this.version) {
-      this._events = [...this.records.values()].filter((r) => r.kind === 'event' && !r.deleted && validRecord(r)).sort((a, b) => a.start - b.start);
+      this._events = [...this.records.values()].filter((r) => r.kind === 'event' && !r.deleted && validRecord(r) && !hidden(r)).sort((a, b) => a.start - b.start);
       this._eventsVersion = this.version;
     }
     return this._events;
+  }
+  /** Angelegte Medikamente eines Kindes. @param {string} childId @returns {Event[]} */
+  plans(childId) {
+    return [...this.records.values()].filter((r) => r.kind === 'event' && r.type === 'plan' && r.child === childId && !r.deleted && validRecord(r)).sort((a, b) => a.start - b.start);
+  }
+  /** Termine und Erledigtes aus der Vorsorge, je Schlüssel der neueste Stand. @param {string} childId @returns {Map<string, any>} */
+  care(childId) {
+    const out = new Map();
+    for (const r of this.records.values()) {
+      if (r.kind !== 'event' || r.type !== 'care' || r.child !== childId || r.deleted || !validRecord(r)) continue;
+      if ((out.get(r.data.key)?.updatedAt ?? 0) < r.updatedAt) out.set(r.data.key, r);
+    }
+    return out;
+  }
+  /** Die Kennung ergibt sich aus Kind und Untersuchung: Tragen beide Handys denselben Termin ein, ist es ein Eintrag. @param {string} childId @param {string} key @param {{planned?:number|null, done?:number|null, skip?:boolean, got?:string[], note?:string}} data */
+  saveCare(childId, key, data) {
+    const prev = this.care(childId).get(key) ?? this.records.get(`care-${childId}-${key}`);
+    const { note = prev?.note ?? '', ...rest } = data;
+    const merged = { ...(prev?.deleted ? {} : prev?.data), key, ...rest };
+    const at = merged.done ?? merged.planned ?? this.now();
+    const rec = { by: this.settings.deviceId, ...prev, id: prev?.id ?? `care-${childId}-${key}`, kind: 'event', child: childId, type: 'care', start: at, end: at, data: merged, note, deleted: false, updatedAt: this.stamp(prev) };
+    this.commit([rec]);
+    return rec;
   }
   /** @param {string} childId */
   runningSleep(childId) {
@@ -532,30 +563,36 @@ export class Store {
   csv(childId) {
     const q = (/** @type {any} */ v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
     const iso = (/** @type {number|null} */ t) => (t == null ? '' : new Date(t - new Date(t).getTimezoneOffset() * MIN).toISOString().slice(0, 16).replace('T', ' '));
-    const rows = [['Art', 'Beginn', 'Ende', 'Minuten', 'Links min', 'Rechts min', 'ml', 'Klein', 'Groß', 'Gewicht g', 'Größe cm', 'Kopf cm', 'Details', 'Notiz']];
-    const names = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', solid: 'Brei', diaper: 'Windel', wake: 'Aufgewacht', pump: 'Abgepumpt', growth: 'Gemessen' };
+    const rows = [['Art', 'Beginn', 'Ende', 'Minuten', 'Links min', 'Rechts min', 'ml', 'Klein', 'Groß', 'Gewicht g', 'Größe cm', 'Kopf cm', 'Temperatur °C', 'Details', 'Notiz']];
+    const names = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', solid: 'Brei', diaper: 'Windel', wake: 'Aufgewacht', pump: 'Abgepumpt', growth: 'Gemessen', temp: 'Temperatur', med: 'Medikament', care: 'Vorsorge' };
     const dec = (/** @type {number|undefined} */ mm) => (mm ? String(mm / 10).replace('.', ',') : '');
     for (const e of this.events) {
       if (e.child !== childId) continue;
       const s = e.type === 'breast' ? sideTotals(e, this.now()) : null;
-      const detail = e.type === 'bottle' ? e.data.what : e.type === 'solid' ? [e.data.food, e.data.amount].filter(Boolean).join(', ') : e.type === 'diaper' ? [e.data.color, e.data.texture].filter(Boolean).join(', ') : e.type === 'pump' ? PUMP[e.data.side] ?? '' : '';
+      const detail = e.type === 'bottle' ? e.data.what : e.type === 'solid' ? [e.data.food, e.data.amount].filter(Boolean).join(', ') : e.type === 'diaper' ? [e.data.color, e.data.texture].filter(Boolean).join(', ') : e.type === 'pump' ? PUMP[e.data.side] ?? '' : e.type === 'temp' ? SITE[e.data.site] ?? '' : e.type === 'med' ? [e.data.name, e.data.dose].filter(Boolean).join(', ') : e.type === 'care' ? careText(e) : '';
       rows.push([
         names[e.type], iso(e.start), e.type === 'sleep' || e.type === 'breast' ? iso(e.end) : '',
         e.end != null && (e.type === 'sleep' || e.type === 'breast') ? String(Math.round((e.end - e.start) / MIN)) : '',
         s ? String(Math.round(s.L / MIN)) : '', s ? String(Math.round(s.R / MIN)) : '', e.data.ml ?? '',
-        e.type === 'diaper' ? (e.data.wet ? 'ja' : 'nein') : '', e.type === 'diaper' ? (e.data.dirty ? 'ja' : 'nein') : '', e.data.g ?? '', dec(e.data.mm), dec(e.data.head), detail, e.note ?? '',
+        e.type === 'diaper' ? (e.data.wet ? 'ja' : 'nein') : '', e.type === 'diaper' ? (e.data.dirty ? 'ja' : 'nein') : '', e.data.g ?? '', dec(e.data.mm), dec(e.data.head), dec(e.data.c), detail, e.note ?? '',
       ]);
     }
     return '\ufeff' + rows.map((r) => r.map(q).join(';')).join('\r\n');
   }
 }
 
+/** Kein Ereignis im Tagesverlauf: angelegte Medikamente und Vorsorge, die noch nicht war. @param {any} r */
+const hidden = (r) => r.type === 'plan' || (r.type === 'care' && !r.data.done);
+
 /** @param {any} r */
 export function validRecord(r) {
   if (!r || typeof r.id !== 'string' || !Number.isFinite(r.updatedAt)) return false;
   if (r.kind === 'child') return typeof r.name === 'string' && /^\d{4}-\d\d-\d\d$/.test(r.birth ?? '');
   if (r.kind !== 'event') return false;
-  return ['sleep', 'breast', 'bottle', 'solid', 'diaper', 'wake', 'pump', 'growth'].includes(r.type) && Number.isFinite(r.start) && (r.end == null || r.end >= r.start) && typeof r.data === 'object' && r.data !== null && (r.type !== 'breast' || Array.isArray(r.data.segments));
+  if (r.type === 'plan' && typeof r.data?.name !== 'string') return false;
+  if (r.type === 'care' && typeof r.data?.key !== 'string') return false;
+  if (r.type === 'temp' && !Number.isFinite(r.data?.c)) return false;
+  return ['sleep', 'breast', 'bottle', 'solid', 'diaper', 'wake', 'pump', 'growth', 'temp', 'med', 'care', 'plan'].includes(r.type) && Number.isFinite(r.start) && (r.end == null || r.end >= r.start) && typeof r.data === 'object' && r.data !== null && (r.type !== 'breast' || Array.isArray(r.data.segments));
 }
 
 export { HOUR };

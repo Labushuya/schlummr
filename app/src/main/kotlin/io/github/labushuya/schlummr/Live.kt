@@ -31,6 +31,9 @@ object Live {
     private const val NOTE_UPDATED = 300
     private const val KEY = "live"
 
+    /** Anfang der Kennung bei Medikamenten, siehe js/live.js */
+    const val MED = "med."
+
     /** Was gerade angezeigt wird und welche Alarme gestellt sind, um Überzähliges wieder wegzunehmen. */
     private const val SHOWN = "liveShown"
     private const val ALARMS = "liveAlarms"
@@ -66,8 +69,15 @@ object Live {
         }
         for (old in remembered(context, SHOWN) - shown) nm.cancel(old.substringAfter('|'), old.substringBefore('|').toInt())
         remember(context, SHOWN, shown)
+        clearGiven(nm, live.optJSONArray("due") ?: JSONArray())
         schedule(context, live.optJSONArray("reminders") ?: JSONArray())
         TodayWidget.update(context, live.optJSONObject("widget"))
+    }
+
+    /** Gemeldete Medikamente, die inzwischen gegeben sind, etwa vom anderen Handy aus. */
+    private fun clearGiven(nm: NotificationManager, due: JSONArray) {
+        val open = (0 until due.length()).mapTo(HashSet()) { due.getString(it) }
+        for (n in nm.activeNotifications) if (n.id == NOTE_REMINDER && n.tag.orEmpty().startsWith(MED) && n.tag !in open) nm.cancel(n.tag, n.id)
     }
 
     private fun remembered(context: Context, key: String): Set<String> {
@@ -112,7 +122,7 @@ object Live {
         return Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_stat), context.getString(label), pi).build()
     }
 
-    /** App öffnen, optional gleich mit einer Aktion (show, sleep, feed, diaper) für ein bestimmtes Kind. */
+    /** App öffnen, optional gleich mit einer Aktion (show, sleep, feed, diaper, health) für ein bestimmtes Kind. */
     fun open(context: Context, what: String?, child: String = ""): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
             .setAction(if (what == null) Intent.ACTION_MAIN else MainActivity.ACTION_SHORTCUT)
@@ -136,7 +146,7 @@ object Live {
             // Schon fällig: Der Alarm hat ausgelöst oder kommt gleich, also nichts anfassen.
             if (r.optLong("at") <= now) continue
             val intent = alarm(context, key)
-            for (k in listOf("title", "text", "child", "what")) intent.putExtra(k, r.optString(k))
+            for (k in listOf("title", "text", "child", "what", "tag", "entry")) intent.putExtra(k, r.optString(k))
             val pi = PendingIntent.getBroadcast(context, key.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val at = r.getLong("at")
             // Ohne die Freigabe „Wecker und Erinnerungen“ darf Android etwas später auslösen.
@@ -155,9 +165,10 @@ object Live {
         remember(context, ALARMS, wanted)
     }
 
-    fun showReminder(context: Context, key: String, title: String, text: String, what: String, child: String) {
+    /** @param entry Angaben zum Medikament als JSON, dann lässt sich die Gabe gleich hier eintragen */
+    fun showReminder(context: Context, tag: String, title: String, text: String, what: String, child: String, entry: String) {
         ensureChannels(context)
-        val note = Notification.Builder(context, CHANNEL_REMINDER)
+        val b = Notification.Builder(context, CHANNEL_REMINDER)
             .setSmallIcon(R.drawable.ic_stat)
             .setColor(context.getColor(R.color.sleep))
             .setContentTitle(title)
@@ -165,8 +176,24 @@ object Live {
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(open(context, what, child))
-            .build()
-        context.getSystemService(NotificationManager::class.java).notify(key, NOTE_REMINDER, note)
+        if (entry.isNotEmpty()) {
+            val given = Intent(context, ActionReceiver::class.java).setAction(ActionReceiver.GIVEN).putExtra("tag", tag).putExtra("child", child).putExtra("entry", entry)
+            val pi = PendingIntent.getBroadcast(context, "given $tag".hashCode(), given, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            b.addAction(Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_stat), context.getString(R.string.action_given), pi).build())
+        }
+        context.getSystemService(NotificationManager::class.java).notify(tag, NOTE_REMINDER, b.build())
+    }
+
+    /** Eingetragen aus der Benachrichtigung heraus. Genau rechnet danach js/background.js @return war die Gabe noch offen? */
+    @Synchronized
+    fun afterGiven(context: Context, tag: String): Boolean {
+        context.getSystemService(NotificationManager::class.java).cancel(tag, NOTE_REMINDER)
+        val live = current(context)
+        val list = live.optJSONArray("due") ?: return false
+        val due = (0 until list.length()).map { list.getString(it) }
+        if (tag !in due) return false
+        Db.get(context).setKv(KEY, live.put("due", JSONArray(due.filter { it != tag })).toString())
+        return true
     }
 
     /** Beim Aktualisieren schließt Android die App. Dieser Hinweis führt zurück. */
@@ -268,9 +295,13 @@ object Live {
     }
 
     @Synchronized
-    fun afterReminderShown(context: Context, key: String) {
+    fun afterReminderShown(context: Context, key: String, tag: String) {
         val live = current(context)
-        if (live.has("reminders")) Db.get(context).setKv(KEY, live.put("reminders", without(live.optJSONArray("reminders"), "key", key)).toString())
+        if (!live.has("reminders")) return
+        live.put("reminders", without(live.optJSONArray("reminders"), "key", key))
+        // Ab jetzt offen, sonst räumt der nächste render() die Meldung gleich wieder weg
+        if (tag.startsWith(MED)) live.put("due", (live.optJSONArray("due") ?: JSONArray()).put(tag))
+        Db.get(context).setKv(KEY, live.toString())
     }
 
     /** Liste ohne die Einträge, bei denen `field` diesen Wert hat. */

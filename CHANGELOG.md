@@ -2,6 +2,15 @@
 
 Versionen nach [SemVer](https://semver.org/lang/de/). Der Abschnitt einer Version erscheint auch in der App, sobald sie als Update bereitliegt.
 
+## 0.6.0
+
+- Neuer Bereich „Gesundheit“ mit Medikamenten, Temperatur, Vorsorge und Impfungen
+- Medikamente: Erinnerung zur Uhrzeit, mit „Gegeben“ direkt in der Benachrichtigung. Hat das andere Handy es schon eingetragen, verschwindet sie
+- Bei Bedarf gegeben: Die App rechnet mit eurem Abstand und warnt, wenn es zu früh ist
+- Temperatur mit Verlauf und einem Hinweis, wann es Fieber ist und ihr in der Praxis anrufen solltet
+- U-Untersuchungen und Impfungen mit Zeitraum, eigenem Termin und Erinnerung am Abend davor
+- Bericht für die Praxis: ausdrucken oder als PDF sichern, wahlweise 7 bis 90 Tage
+
 ## 0.5.1
 
 - Befehle für den Server beginnen mit dem richtigen Ordner

@@ -144,6 +144,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (current?.get() === this) current = null
         bridge.close()
+        Printer.close()
         root.removeView(web)
         web.destroy()
         super.onDestroy()
@@ -217,7 +218,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val ACTION_SHORTCUT = "io.github.labushuya.schlummr.SHORTCUT"
-        private val SHORTCUTS = setOf("show", "sleep", "feed", "diaper")
+        private val SHORTCUTS = setOf("show", "sleep", "feed", "diaper", "health")
         private var current: WeakReference<MainActivity>? = null
 
         /** Änderungen aus Benachrichtigungen an die offene Oberfläche geben. */

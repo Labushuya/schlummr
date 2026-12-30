@@ -10,6 +10,7 @@ Vor größeren Änderungen `docs/KONZEPT.md` lesen, bei Zahlen `docs/QUELLEN.md`
 - Nie Schlüssel, Zugangsdaten oder echte Einträge ins Repo, siehe `SECURITY.md`. Bilder und Tests nur mit erfundenen Daten.
 - Neue Richtwerte nur mit Quelle in `docs/QUELLEN.md`. Geschätztes dort als Annahme kennzeichnen.
 - Gesundheitshinweise ruhig und konkret formulieren, nie Diagnosen stellen.
+- Nie Mengen, Abstände oder Höchstzahlen für Medikamente vorschlagen, auch nicht als Beispiel im Eingabefeld. Eintragen geht immer, auch gegen eine Warnung.
 - `applicationId` `io.github.labushuya.schlummr` und der Signaturschlüssel bleiben für immer gleich, sonst bricht der Updater.
 
 ## Technik
@@ -22,6 +23,7 @@ Vor größeren Änderungen `docs/KONZEPT.md` lesen, bei Zahlen `docs/QUELLEN.md`
 - Verschlüsselung gibt es dreimal: `sync-server/server.py` (Klasse `Seal`), `Seal.kt`, `js/seal.js`. Immer alle ändern, `web-tests/seal.json` hält sie zusammen.
 - Ändert sich der Server, steigen `VERSION` in `server.py` und `SERVER` in `js/server.js` gemeinsam auf die neue App-Version. Nur dann fordert die App zum Server-Update auf. Was es bringt, steht in `CHANGELOG.md` unter `### Server`, ein Test verlangt das.
 - `Edits.kt` spiegelt die Timer-Logik aus `js/store.js` für Tasten in Benachrichtigungen. Immer beide ändern.
+- Medikamente, Temperatur, Vorsorge: Regeln in `js/health.js`, Zeiträume in `VISITS` und `SHOTS` (jeden Januar mit dem neuen Impfkalender vergleichen). Eigene Eingaben im Bericht (`js/report.js`) immer mit `esc()`.
 - Farben stehen nur in `app.css`: `data-palette` (violett, pflaume, je Kind) mal `data-theme` (dark, light, red). Jede Eintragsart hat überall dieselbe `data-tone`-Farbe und dasselbe Symbol aus `ui/icons.js`.
 - Der Updater liegt nur in `app/src/github`. Die Play-Variante darf keine Pakete installieren.
 - Nie `UPDATE_PACKAGES_WITHOUT_USER_ACTION` oder stille Installation einbauen: Play Protect sperrt die App dann als schädlich (0.2.0, im Emulator mit Play Store nachgestellt).

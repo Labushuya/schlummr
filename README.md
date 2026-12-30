@@ -16,13 +16,14 @@
 - **Der Tag als Kreis:** im Ring der Schlaf, außen Trinken und Windeln, in der Mitte die aktuelle Wach- oder Schlafzeit
 - **Schnell eintragen und korrigieren:** Schlaf, Stillen, Flasche, Brei, Abpumpen und Windeln mit ein bis zwei Tipps
 - **Schlafprognose nach Wochenalter:** Richtwerte bis drei Jahre, angepasst an die letzten 14 Tage
+- **Gesundheit:** Medikamente mit Erinnerung, Temperatur, U-Untersuchungen und Impfungen, dazu ein Bericht für die Praxis als PDF
 - **Für die Nacht:** Rotlicht, große Tasten, laufende Timer auf dem Sperrbildschirm
 - **Geschwister:** alle Kinder auf einen Blick, Timer und Erinnerungen für jedes
 - **Zu zweit:** Zwei Handys gleichen sich verschlüsselt über einen eigenen Server zu Hause ab
 
-| Heute | Schlaf läuft | Uhrzeit ändern |
+| Heute | Schlaf läuft | Gesundheit |
 |---|---|---|
-| ![Startseite in Tiefviolett](docs/bilder/heute.png) | ![Laufender Schlaf in Pflaume](docs/bilder/schlaf-pflaume.png) | ![Zeiträder](docs/bilder/uhrzeit.png) |
+| ![Startseite in Tiefviolett](docs/bilder/heute.png) | ![Laufender Schlaf in Pflaume](docs/bilder/schlaf-pflaume.png) | ![Medikamente und Temperatur](docs/bilder/gesundheit.png) |
 | **Auswertung** | **Rotlicht** | **Hell** |
 | ![Auswertung](docs/bilder/auswertung.png) | ![Rotlicht für die Nacht](docs/bilder/rotlicht.png) | ![Helle Darstellung in Pflaume](docs/bilder/hell-pflaume.png) |
 

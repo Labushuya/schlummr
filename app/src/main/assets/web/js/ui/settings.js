@@ -233,7 +233,9 @@ export function RemindSheet() {
       <${Choice} label="Trinken" value=${s.feedHours} onChange=${(/** @type {number} */ feedHours) => remind(store, { feedHours })} options=${[[0, 'Aus'], [2.5, '2,5 h'], [3, '3 h'], [3.5, '3,5 h'], [4, '4 h']]} /></div>
     ${s.feedHours > 0 ? html`<${ForWhom} kind="feedFor" label="Ans Trinken erinnern für" />
       <${Switch} label="Auch nachts ans Trinken erinnern" hint="Von der Bettzeit bis zum Morgen. Soll euer Kind nachts geweckt werden, lass es an." on=${s.feedNight} onChange=${(/** @type {boolean} */ feedNight) => store.set({ feedNight })} />` : null}
+    <${Switch} label="An Vorsorge und Impfungen denken" hint="Zeigt auf „Heute“, welche Untersuchung oder Impfung ansteht." on=${s.careHints} onChange=${(/** @type {boolean} */ careHints) => store.set({ careHints })} />
     <${Switch} label="Nach vergessenen Timern fragen" hint="Wenn Schlaf oder Stillen ungewöhnlich lange läuft." on=${s.remindLong} onChange=${(/** @type {boolean} */ remindLong) => remind(store, { remindLong })} />
+    <p class="quiet small">Medikamente erinnern zu ihrer Uhrzeit, Termine am Abend davor. Beides steht unter „Gesundheit“.</p>
   <//>`;
 }
 

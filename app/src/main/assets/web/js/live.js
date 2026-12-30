@@ -2,6 +2,7 @@
 
 import { MIN, HOUR, addDays, clock, duration, startOfDay } from './time.js';
 import { SIDE, brief } from './labels.js';
+import { careItems, careState, eveOf, medState } from './health.js';
 import { ageOf, inNight, positionFactor, sideTotals, statusOf } from './rhythm.js';
 
 /** @typedef {import('./store.js').Store} Store */
@@ -45,8 +46,8 @@ export function longTimer(store, { child, status }) {
 
 /** @param {Store} store @param {Kid[]} kids @param {number} now */
 export function buildLive(store, kids, now) {
-  /** @type {{timers:any[], reminders:any[], widget:any}} */
-  const live = { timers: [], reminders: [], widget: null };
+  /** @type {{timers:any[], reminders:any[], due:string[], widget:any}} due: noch offene Medikamente. Gemeldete, die hier fehlen, räumt Android weg */
+  const live = { timers: [], reminders: [], due: [], widget: null };
   for (const kid of kids) addKid(live, store, kid, now);
   const mine = kids.find((k) => k.child.id === store.child?.id);
   if (!mine) return live;
@@ -68,7 +69,7 @@ export function buildLive(store, kids, now) {
   return live;
 }
 
-/** Timer und Erinnerungen eines Kindes. @param {{timers:any[], reminders:any[]}} live @param {Store} store @param {Kid} kid @param {number} now */
+/** Timer und Erinnerungen eines Kindes. @param {{timers:any[], reminders:any[], due:string[]}} live @param {Store} store @param {Kid} kid @param {number} now */
 function addKid(live, store, kid, now) {
   const { child, status } = kid;
   const s = store.settings;
@@ -113,6 +114,28 @@ function addKid(live, store, kid, now) {
     const last = store.lastOf(child.id, ['breast', 'bottle']);
     const at = last ? last.start + s.feedHours * HOUR : 0;
     if (last && (s.feedNight || !inNight(at, m.bed, m.morning))) remind(`feed.${child.id}`, at, `${child.name}: Zeit zum Trinken?`, `Die letzte Mahlzeit begann um ${clock(last.start)}.`, 'feed');
+  }
+  for (const plan of store.plans(child.id)) {
+    const p = plan.data;
+    const st = medState(plan, store.events, now);
+    const due = st.due && s.medSkip[plan.id] !== st.due ? st.due : 0;
+    const tag = `med.${plan.id}`;
+    if (due) live.due.push(tag);
+    if (p.mode !== 'daily' || p.remind === false) continue;
+    // Gleich mehrere im Voraus: Diese Erinnerungen sollen auch kommen, wenn tagelang niemand die App öffnet
+    for (const at of [...(due > now - GRACE ? [due] : []), ...st.ahead]) {
+      live.reminders.push({
+        key: `${tag}.${at}`, tag, at, child: child.id, what: 'health', title: `${child.name}: ${p.name}`,
+        text: [p.dose, `geplant für ${clock(at)}`, st.last ? `zuletzt ${sinceText(st.last.start, now)}` : ''].filter(Boolean).join(', '),
+        entry: { plan: plan.id, name: p.name, ...(p.dose ? { dose: p.dose } : {}) },
+      });
+    }
+  }
+  const care = store.care(child.id);
+  for (const item of careItems(child)) {
+    const planned = care.get(item.key)?.data.planned;
+    if (careState(item, care.get(item.key), now) !== 'planned') continue;
+    remind(`care.${item.key}.${child.id}`, eveOf(planned), `Morgen: ${item.title} für ${child.name}`, `Um ${clock(planned)}. Gelbes Heft, Impfpass und Versichertenkarte einpacken.`, 'health');
   }
   const long = s.remindLong ? longTimer(store, kid) : null;
   if (long) {

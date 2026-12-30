@@ -5,7 +5,7 @@ import { Choice, EventRow, useApp } from './common.js';
 import { Icon } from './icons.js';
 
 /** @type {Record<string, string[]>} */
-const FILTER = { all: ['sleep', 'breast', 'bottle', 'solid', 'diaper', 'wake', 'pump', 'growth'], sleep: ['sleep', 'wake'], feed: ['breast', 'bottle', 'solid'], diaper: ['diaper'] };
+const FILTER = { all: ['sleep', 'breast', 'bottle', 'solid', 'diaper', 'wake', 'pump', 'growth', 'temp', 'med', 'care'], sleep: ['sleep', 'wake'], feed: ['breast', 'bottle', 'solid'], diaper: ['diaper'], health: ['temp', 'med', 'growth', 'care'] };
 
 export function History() {
   const { store, status, now, openSheet } = useApp();
@@ -25,7 +25,7 @@ export function History() {
   const shown = [...groups].filter(([d]) => d >= limit);
   return html`<main class="page">
     <div class="head-row big"><h1>Verlauf</h1><button class="link" onClick=${() => openSheet({ kind: 'pick' })}><${Icon} name="plus" size=${18} />Nachtragen</button></div>
-    <${Choice} label="Filter" value=${filter} onChange=${setFilter} options=${[['all', 'Alles'], ['sleep', 'Schlaf'], ['feed', 'Trinken'], ['diaper', 'Windeln']]} />
+    <${Choice} label="Filter" value=${filter} onChange=${setFilter} options=${[['all', 'Alles'], ['sleep', 'Schlaf'], ['feed', 'Trinken'], ['diaper', 'Windeln'], ['health', 'Gesundheit']]} />
     ${shown.length === 0 ? html`<p class="quiet empty">In diesem Zeitraum ist nichts eingetragen. Vergessenes lässt sich oben nachtragen.</p>` : null}
     ${shown.map(([d, es]) => {
       const s = dayStats(child, store.events, d, now, status.model);

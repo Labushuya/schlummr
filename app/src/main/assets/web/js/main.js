@@ -16,6 +16,7 @@ import { RhythmView } from './ui/rhythm-view.js';
 import { Stats } from './ui/stats.js';
 import { BackupSheet, ChildFields, ChildSheet, ChildrenSheet, LookSheet, RemindSheet, Settings, SyncSheet, childError } from './ui/settings.js';
 import { DeviceSheet, ServerSheet } from './ui/server.js';
+import { CareSheet, Health, PlanSheet, ReportSheet, healthOpen } from './ui/health.js';
 import { AppSheet, NewsSheet, UpdateCard, changesSince } from './ui/update.js';
 
 // Für Tests und Bildschirmfotos lässt sich die Uhr verstellen.
@@ -30,7 +31,7 @@ native.hooks.onRecords = (recs) => store.adopt(recs);
 /** @type {() => void} */ let rerender = () => {};
 const updater = new UpdateService(store, () => rerender());
 
-const TABS = [['today', 'Heute'], ['history', 'Verlauf'], ['rhythm', 'Rhythmus'], ['stats', 'Auswertung']];
+const TABS = [['today', 'Heute'], ['history', 'Verlauf'], ['health', 'Gesundheit'], ['rhythm', 'Rhythmus'], ['stats', 'Auswertung']];
 
 function Welcome() {
   const { openSheet, go, updater } = useApp();
@@ -111,8 +112,9 @@ function App() {
       if (id && id !== store.child?.id && store.children.some((k) => k.id === id)) store.set({ currentChild: id });
       const c = store.child;
       if (!c) return;
-      setTab('today');
-      if (what === 'show') return;
+      setTab(what === 'health' ? 'health' : 'today');
+      if (what === 'health') setSheet(null);
+      if (what === 'show' || what === 'health') return;
       if (what === 'sleep') { if (store.runningSleep(c.id)) store.stopSleep(c.id); else store.startSleep(c.id); }
       else if (what === 'diaper') setSheet({ kind: 'new', type: 'diaper' });
       else setSheet({ kind: store.lastOf(c.id, ['breast', 'bottle'])?.type === 'bottle' ? 'bottle' : 'breast' });
@@ -145,19 +147,20 @@ function App() {
   useLayoutEffect(() => { document.querySelector('.scroll')?.scrollTo(0, 0); }, [tab]);
 
   const ctx = { store, now, status, kids, openSheet: setSheet, closeSheet: () => setSheet(null), go: setTab, toast: (/** @type {any} */ t) => setToast({ ...t, key: Math.random() }), updater };
-  const S = sheet && { breast: BreastSheet, bottle: BottleSheet, solid: SolidSheet, edit: EditSheet, new: EditSheet, pick: PickSheet, children: ChildrenSheet, child: ChildSheet, sync: SyncSheet, backup: BackupSheet, remind: RemindSheet, look: LookSheet, app: AppSheet, news: NewsSheet, server: ServerSheet, device: DeviceSheet }[/** @type {'edit'} */ (sheet.kind)];
-  const open = S ? html`<${S} key=${`${sheet.kind}${sheet.id ?? ''}${sheet.type ?? ''}${sheet.invite?.token ?? ''}`} ...${sheet} />` : null;
+  const S = sheet && { breast: BreastSheet, bottle: BottleSheet, solid: SolidSheet, edit: EditSheet, new: EditSheet, pick: PickSheet, children: ChildrenSheet, child: ChildSheet, sync: SyncSheet, backup: BackupSheet, remind: RemindSheet, look: LookSheet, app: AppSheet, news: NewsSheet, server: ServerSheet, device: DeviceSheet, plan: PlanSheet, care: CareSheet, report: ReportSheet }[/** @type {'edit'} */ (sheet.kind)];
+  const open = S ? html`<${S} key=${`${sheet.kind}${sheet.id ?? ''}${sheet.type ?? ''}${sheet.careKey ?? ''}${sheet.plan ?? ''}${sheet.invite?.token ?? ''}`} ...${sheet} />` : null;
   // Noch kein Kind: Startseite, die Einstellungen sind trotzdem erreichbar
   if (!child) return html`<${Ctx.Provider} value=${ctx}><div class="scroll alone">${tab === 'settings' ? html`<${Settings} />` : html`<${Welcome} />`}</div>
     ${toast ? html`<footer class="foot bare"><${Toast} key=${toast.key} toast=${toast} close=${() => setToast(null)} /></footer>` : null}${open}<//>`;
 
-  const views = { today: Today, history: History, rhythm: RhythmView, stats: Stats, settings: Settings };
+  const views = { today: Today, history: History, health: Health, rhythm: RhythmView, stats: Stats, settings: Settings };
   const View = /** @type {any} */ (views)[tab];
+  const dueNow = healthOpen(store, now);
   return html`<${Ctx.Provider} value=${ctx}>
     <div class="scroll"><${View} key=${tab === 'rhythm' ? child.id : tab} /></div>
     <footer class="foot">
       ${toast ? html`<${Toast} key=${toast.key} toast=${toast} close=${() => setToast(null)} />` : null}
-      <nav class="tabs">${TABS.map(([k, l]) => html`<button class=${tab === k ? 'on' : ''} aria-current=${tab === k ? 'page' : null} onClick=${() => setTab(k)}><${Icon} name=${k} /><span>${l}</span></button>`)}</nav>
+      <nav class="tabs">${TABS.map(([k, l]) => html`<button class=${tab === k ? 'on' : ''} aria-current=${tab === k ? 'page' : null} aria-label=${k === 'health' && dueNow ? `${l}, etwas ist offen` : null} onClick=${() => setTab(k)}><span class=${k === 'health' && dueNow ? 'dot' : ''}><${Icon} name=${k} /></span><span>${l}</span></button>`)}</nav>
     </footer>
     ${open}
   <//>`;

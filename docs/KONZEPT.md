@@ -17,6 +17,15 @@ Nachts um drei mit einer Hand bedienbar: Ein Tipp hält den Moment fest, Details
 - **Farbwelt je Kind**, damit bei Geschwistern sofort klar ist, für wen man einträgt.
 - **Rotlicht** ist einfarbig, unterschieden wird über Form und Helligkeit.
 
+## Gesundheit
+
+- **Die App schlägt nie eine Menge, einen Abstand oder eine Höchstzahl vor.** Gerechnet wird nur mit dem, was die Familie aus Rezept oder Beipackzettel einträgt. Ohne Angabe keine Warnung.
+- **Eintragen geht immer**, auch wenn die App warnt: Was gegeben wurde, muss dastehen.
+- **Welche Gabe zu welcher Uhrzeit gehört** (`medState` in `js/health.js`): Eine Gabe zählt ab 2 Stunden vor der geplanten Zeit. Morgens vergessen und nachmittags nachgeholt heißt nicht, dass der Abend ausfällt.
+- **Erinnerungen** stehen für die nächsten Tage im Voraus und kommen auch, wenn niemand die App öffnet. Nach jeder Meldung gleicht das Handy ab: Hat das andere die Gabe schon eingetragen, verschwindet sie.
+- **Datensätze:** `temp`, `med` (eine Gabe), `plan` (ein angelegtes Mittel) und `care` (Untersuchung oder Impftermin). Die Kennung von `care` ergibt sich aus Kind und Termin, so tragen zwei Handys nie zwei ein. Der Server reicht alles nur durch, ältere Apps blenden Unbekanntes aus.
+- **Bericht:** `js/report.js` baut eine eigene Seite, `Printer.kt` druckt sie in einer WebView ohne JavaScript und ohne Netz. Alles Eingetippte ist maskiert.
+
 ## Technik
 
 - **Web-Oberfläche in einer dünnen Kotlin-Hülle:** vollständig automatisch testbar, dieselbe Logik läuft in der App, im Hintergrund und im Browser.
@@ -29,7 +38,7 @@ Nachts um drei mit einer Hand bedienbar: Ein Tipp hält den Moment fest, Details
 
 - **Alles ist ein Datensatz mit `updatedAt`**, Löschen setzt nur eine Markierung.
 - **Nichts geht verloren:** Zu ungesendeten Änderungen merkt sich jedes Handy den letzten gemeinsamen Stand (`base`). Weicht der Server davon ab, schickt er seinen Stand zurück, und die App führt Feld für Feld zusammen (`js/merge.js`). Haben beide dasselbe Feld verschieden geändert, gilt vorerst der neuere Stand und die App fragt nach.
-- **Annahmen:** Zeiten bis 5 Minuten Abstand gelten als gleich. Doppelt ist ein Eintrag nur, wenn er von einem anderen Handy kommt und nah genug liegt (Windel 10, Flasche und Abpumpen 15, Brei 20, Messung 60 Minuten, Schlaf und Stillen ab halber Überschneidung). Ein doppeltes Kind erkennt die App an Name und Geburtsdatum.
+- **Annahmen:** Zeiten bis 5 Minuten Abstand gelten als gleich. Doppelt ist ein Eintrag nur, wenn er von einem anderen Handy kommt und nah genug liegt (Windel 10, Flasche und Abpumpen 15, Brei 20, Messung und Medikament 60, Temperatur 5 Minuten, Schlaf und Stillen ab halber Überschneidung). Ein doppeltes Kind erkennt die App an Name und Geburtsdatum.
 - **Verschlüsselt:** Ab 0.5.0 sprechen App und Server über `/sealed`: HMAC-SHA512 im Zählermodus, Prüfwert HMAC-SHA256, eigene Schlüssel je Richtung, abgeleitet aus dem Zugangsschlüssel. Eine Antwort ist an die Anfrage gebunden. Statt TLS, weil das im Heimnetz ein eigenes Zertifikat auf jedem Handy hieße, statt AES, weil die Python-Standardbibliothek es nicht kann. Drei Fassungen (`server.py`, `Seal.kt`, `js/seal.js`), gemeinsame Prüfwerte in `web-tests/seal.json`. Hat ein Server einmal verschlüsselt geantwortet, fällt die App nie wieder auf unverschlüsselt zurück.
 - **Rückstand erkennen:** Der Server merkt sich je Handy, bis wohin es beliefert ist. Kennt ein Handy mehr, wurde er zurückgesetzt, und beide schicken sich alles noch einmal.
 - **Selbstheilung:** Eine beschädigte Datenbank legt der Server beiseite, nimmt die letzte gute Sicherung und bekommt den Rest von den Handys.
@@ -41,4 +50,4 @@ Nachts um drei mit einer Hand bedienbar: Ein Tipp hält den Moment fest, Details
 
 ## Bewusst nicht enthalten
 
-Einschlafgeräusche, Medikamente, Kurse. Gewicht und Größe zeigt die App nur im Verlauf, ohne Perzentilen und Bewertung: Das gehört in die Hebammen- oder Kinderarztpraxis.
+Einschlafgeräusche, Kurse, Vorschläge zur Dosierung. Gewicht und Größe zeigt die App nur im Verlauf, ohne Perzentilen und Bewertung: Das gehört in die Hebammen- oder Kinderarztpraxis.

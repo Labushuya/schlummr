@@ -131,6 +131,13 @@ export async function exportFile(name, mime, text) {
   return true;
 }
 
+/** Druckdialog öffnen, dort geht auch „Als PDF speichern“. @param {string} title @param {string} html vollständige Seite, Eingaben darin sind maskiert @returns {Promise<boolean>} */
+export async function print(title, html) {
+  if (N) return call((id) => N.print(id, title, html));
+  w.__schlummrReport = html;
+  return true;
+}
+
 /** @returns {Promise<string|null>} */
 export function importFile() {
   if (N) return call((id) => N.importFile(id));

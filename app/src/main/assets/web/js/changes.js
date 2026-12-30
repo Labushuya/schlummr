@@ -3,6 +3,18 @@
 /** @type {{version:string, items:string[], server:string[]}[]} */
 export const CHANGES = [
   {
+    "version": "0.6.0",
+    "items": [
+      "Neuer Bereich „Gesundheit“ mit Medikamenten, Temperatur, Vorsorge und Impfungen",
+      "Medikamente: Erinnerung zur Uhrzeit, mit „Gegeben“ direkt in der Benachrichtigung. Hat das andere Handy es schon eingetragen, verschwindet sie",
+      "Bei Bedarf gegeben: Die App rechnet mit eurem Abstand und warnt, wenn es zu früh ist",
+      "Temperatur mit Verlauf und einem Hinweis, wann es Fieber ist und ihr in der Praxis anrufen solltet",
+      "U-Untersuchungen und Impfungen mit Zeitraum, eigenem Termin und Erinnerung am Abend davor",
+      "Bericht für die Praxis: ausdrucken oder als PDF sichern, wahlweise 7 bis 90 Tage"
+    ],
+    "server": []
+  },
+  {
     "version": "0.5.1",
     "items": [
       "Befehle für den Server beginnen mit dem richtigen Ordner",

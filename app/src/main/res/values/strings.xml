@@ -7,6 +7,7 @@
     <string name="action_switch">Seite wechseln</string>
     <string name="action_continue">Weiter</string>
     <string name="action_done">Fertig</string>
+    <string name="action_given">Gegeben</string>
     <string name="side_left">Links</string>
     <string name="side_right">Rechts</string>
     <string name="sc_sleep">Schlaf</string>

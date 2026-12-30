@@ -8,7 +8,7 @@ import { MIN, HOUR, DAY, WEEK, startOfDay, addDays, atMinute, minuteOfDay, fromI
  * @typedef {{id:string, kind:'child', name:string, birth:string, due?:string|null,
  *   bedtime?:number|null, morning?:number|null, palette?:'violett'|'pflaume', updatedAt:number, deleted?:boolean}} Child
  * @typedef {{side:'L'|'R', start:number, end:number|null}} Segment
- * @typedef {{id:string, kind:'event', child:string, type:'sleep'|'breast'|'bottle'|'solid'|'diaper'|'wake'|'pump'|'growth',
+ * @typedef {{id:string, kind:'event', child:string, type:'sleep'|'breast'|'bottle'|'solid'|'diaper'|'wake'|'pump'|'growth'|'temp'|'med'|'care'|'plan',
  *   start:number, end:number|null, data:any, note?:string, by?:string, updatedAt:number, deleted?:boolean}} Event
  */
 

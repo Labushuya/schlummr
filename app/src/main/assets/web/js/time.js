@@ -76,6 +76,10 @@ export function dayName(t, now) {
 /** @param {number} t */
 export const dayShort = (t) => WEEKDAY.format(t);
 
+const DATE = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+/** "8. Dez. 2026" @param {number} t */
+export const dateOf = (t) => DATE.format(t);
+
 /** Wert für <input type="datetime-local"> @param {number} t */
 export function toInput(t) {
   const d = new Date(t);

@@ -29,11 +29,11 @@ async function phone([w, h, zoom], { data = true, state = 'awake', at = NOW, kv 
   await p.addInitScript(([list, conf, up, mode, nav, status, zoom]) => {
     const s = (globalThis.__fake = { recs: new Map(list.map((r) => [r.id, r])) });
     const later = (f) => setTimeout(f, 0);
-    const devices = [{ id: 'ich', name: 'Papas Handy', app: '0.5.1', seen: Date.now() }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: Date.now() - 3 * 864e5 }];
+    const devices = [{ id: 'ich', name: 'Papas Handy', app: '0.6.0', seen: Date.now() }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: Date.now() - 3 * 864e5 }];
     globalThis.SchlummrNative = {
-      load: () => JSON.stringify({ records: [...s.recs.values()], kv: { theme: 'dark', deviceId: 'ich', seenVersion: '0.5.1', ...conf } }),
+      load: () => JSON.stringify({ records: [...s.recs.values()], kv: { theme: 'dark', deviceId: 'ich', seenVersion: '0.6.0', ...conf } }),
       put: (j) => { for (const r of JSON.parse(j)) s.recs.set(r.id, r); }, setKv: () => {}, setLive: () => {}, setBars: () => {}, haptic: () => {},
-      ready: () => later(() => globalThis.__schlummr.onInsets(status, nav, 0, 0)), systemDark: () => true, textZoom: () => zoom * 100, version: () => '0.5.1', openUrl: () => {}, copy: () => {},
+      ready: () => later(() => globalThis.__schlummr.onInsets(status, nav, 0, 0)), systemDark: () => true, textZoom: () => zoom * 100, version: () => '0.6.0', openUrl: () => {}, copy: () => {},
       updatesSupported: () => true, installAllowed: () => false, openInstallSettings: () => {}, installUpdate: () => {},
       checkUpdate: (id) => later(() => globalThis.__schlummr.resolve(id, up ? { version: '9.9.9', notes: '- Erste Neuerung mit einem etwas längeren Satz dahinter\n- Zweite Neuerung\n- Dritte Neuerung', size: 820000 } : null)),
       notificationsAllowed: () => false, requestNotifications: () => {}, exactAlarmsAllowed: () => false, openExactAlarmSettings: () => {}, batteryFree: () => false, openBatterySettings: () => {},
@@ -45,7 +45,7 @@ async function phone([w, h, zoom], { data = true, state = 'awake', at = NOW, kv 
   // Wie textZoom in Android: Nur die Schrift wächst, alle anderen Maße bleiben
   if (zoom !== 1) await p.route('**/app.css', async (route) => {
     const res = await route.fetch();
-    const css = (await res.text()).replace(/(font-size:\s*|font: 400 )([^;}]+)/g, (_, a, v) => a + v.replace(/([\d.]+)(rem|px)/g, (_m, n, u) => `${(n * zoom).toFixed(4)}${u}`));
+    const css = (await res.text()).replace(/(font-size:\s*|font: 400 )([^;}]+)/g, (_, a, v) => a + v.replace(/([\d.]+)(rem|px|vw)/g, (_m, n, u) => `${(n * zoom).toFixed(4)}${u}`));
     await route.fulfill({ response: res, body: css });
   });
   await p.goto(`http://127.0.0.1:${PORT}/index.html`);
@@ -160,12 +160,22 @@ async function check(p, screen, name) {
 }
 const close = async (p) => { await p.locator('.sheet-head').getByLabel('Schließen').click(); await p.clock.runFor(100); };
 const ev = (id, type, ago, data, p = {}) => ({ id, kind: 'event', child: 'kind-1', type, start: NOW - ago, end: NOW - ago, data, note: '', by: 'ich', updatedAt: NOW - ago, ...p });
-const on = { syncUrl: 'http://192.0.2.10:8787', syncToken: TOKEN, deviceName: 'Papas Handy', syncedAt: NOW, devices: [{ id: 'ich', name: 'Papas Handy', app: '0.5.1', seen: NOW }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: NOW - 3 * DAY }] };
+const on = { syncUrl: 'http://192.0.2.10:8787', syncToken: TOKEN, deviceName: 'Papas Handy', syncedAt: NOW, devices: [{ id: 'ich', name: 'Papas Handy', app: '0.6.0', seen: NOW }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: NOW - 3 * DAY }] };
 const note = 'In der Trage eingeschlafen, vorher sehr unruhig und mehrfach aufgewacht';
 const extra = [
   ev('g1', 'growth', 40 * DAY, { g: 4080, mm: 530, head: 371 }), ev('g2', 'growth', 9 * DAY, { g: 5110, mm: 570 }), ev('g3', 'growth', 5 * 36e5, { g: 5420, mm: 585, head: 392 }, { by: 'zwei', note: note }),
   ev('p1', 'pump', 2 * 36e5, { ml: 120, side: 'B' }, { by: 'zwei' }), ev('p2', 'pump', DAY, { ml: 480, side: 'L' }), ev('s1', 'solid', 4 * 36e5, { food: 'Pastinake mit Kartoffel und etwas Rapsöl', amount: 'taste' }, { note: note }),
   ev('d1', 'diaper', 3 * 36e5, { wet: true, dirty: true, color: 'pale', texture: 'liquid' }, { by: 'zwei', note: note }),
+];
+const long2 = 'Nasentropfen mit Kochsalz für Säuglinge';
+const plan = (id, data, p = {}) => ev(id, 'plan', 30 * DAY, { dose: '1 Tropfen in jedes Nasenloch', ended: false, ...data }, p);
+const med = (id, plan, ago, p = {}) => ev(id, 'med', ago, { plan, name: plan === 'm2' ? 'Fieberzäpfchen' : long2, dose: 'wie verordnet' }, p);
+const sick = [
+  plan('m1', { name: long2, mode: 'daily', times: [480, 720, 900, 1200], remind: true }), plan('m2', { name: 'Fieberzäpfchen', mode: 'need', gap: 6, max: 4 }),
+  plan('m3', { name: 'Vitamin D', mode: 'daily', times: [480], remind: true }), plan('m4', { name: 'Hustensaft', mode: 'daily', times: [480], ended: true }),
+  med('a1', 'm1', 3.2 * 36e5), med('a2', 'm2', 2.5 * 36e5, { by: 'zwei', note }), ev('a3', 'med', 7 * 36e5, { plan: 'm3', name: 'Vitamin D', dose: '1 Tablette' }),
+  ...[[52, 368], [41, 379], [30, 386], [18, 391], [7, 384], [1, 382]].map(([h, c], i) => ev(`t${i}`, 'temp', h * 36e5, { c, site: i % 2 ? 'ear' : 'po' }, i === 5 ? { note } : {})),
+  ev('v1', 'care', 48 * DAY, { key: 'u3', done: NOW - 48 * DAY }), ev('v2', 'care', 15 * DAY, { key: 'i2m', done: NOW - 15 * DAY, got: ['hexa-1', 'pcv-1', 'menb-1'] }, { note }),
 ];
 
 for (const screen of SCREENS) {
@@ -200,7 +210,7 @@ for (const screen of SCREENS) {
   await p.getByText('Nachtragen').click();
   await check(p, screen, 'Blatt Nachtragen');
   await close(p);
-  for (const n of ['Schlaf', 'Stillen', 'Flasche', 'Brei', 'Windel', 'Abpumpen', 'Gewicht, Größe', 'Aufgewacht']) {
+  for (const n of ['Schlaf', 'Stillen', 'Flasche', 'Brei', 'Windel', 'Abpumpen', 'Gewicht, Größe', 'Aufgewacht', 'Temperatur', 'Medikament']) {
     await p.getByText('Nachtragen').click();
     await p.locator('.grid3').getByText(n, { exact: true }).click();
     await check(p, screen, `Nachtragen ${n}`);
@@ -216,7 +226,7 @@ for (const screen of SCREENS) {
   // Einstellungen und alle Blätter darin
   await p.getByLabel(/^Einstellungen/).click();
   await check(p, screen, 'Einstellungen');
-  for (const n of ['Weiteres Kind', 'Zwei Handys', 'Erinnerungen', 'Aussehen', 'Automatisch sichern', 'Version 0.5.1', 'Was ist neu?']) {
+  for (const n of ['Weiteres Kind', 'Zwei Handys', 'Erinnerungen', 'Aussehen', 'Automatisch sichern', 'Version 0.6.0', 'Was ist neu?']) {
     await p.locator('.group').getByText(n, { exact: true }).click();
     await check(p, screen, `Einstellungen, ${n}`);
     if (n === 'Zwei Handys') {
@@ -266,6 +276,36 @@ for (const screen of SCREENS) {
   await p.getByLabel(/^Einstellungen/).click();
   await p.locator('.group').getByText('Erinnerungen', { exact: true }).click();
   await check(p, screen, 'Erinnerungen mit Geschwistern');
+  await p.close();
+
+  // Gesundheit
+  p = await phone(screen, { more: [...sick, ev('v3', 'care', -20 * 36e5, { key: 'u4', planned: NOW + 20 * 36e5 })], kv: { ...on, syncedAt: NOW - 3 * 36e5 }, sync: 'error' });
+  await check(p, screen, 'Heute, Medikament offen und Termin morgen');
+  await p.locator('.tabs').getByText('Gesundheit').click();
+  for (const n of [/^Alle \d+ zeigen/, /^Erledigt und vergangen/, /^Beendet/]) await p.getByRole('button', { name: n }).click();
+  await check(p, screen, 'Gesundheit');
+  await p.locator('.toast').waitFor({ state: 'detached' }).catch(() => {});
+  for (const [n, open] of [
+    ['Medikament täglich', () => p.getByLabel(`${long2} ändern`).click()], ['Medikament bei Bedarf', () => p.getByLabel('Fieberzäpfchen ändern').click()],
+    ['Medikament zu früh', () => p.locator('.med', { hasText: 'Fieberzäpfchen' }).getByText('Eintragen').click()], ['Temperatur ändern', () => p.locator('.reading').click()],
+    ['U4 mit Termin', () => p.locator('.event', { hasText: 'U4' }).first().click()], ['Bericht', () => p.getByRole('button', { name: 'Bericht' }).click()],
+  ]) { await open(); await check(p, screen, `Blatt ${n}`); await close(p); }
+  await p.locator('.event', { hasText: '4 Monaten' }).first().click();
+  await check(p, screen, 'Blatt Impfungen offen');
+  await p.getByRole('radio', { name: 'Erledigt' }).click();
+  await check(p, screen, 'Blatt Impfungen erledigt');
+  await close(p);
+  await p.locator('.event', { hasText: 'RSV' }).first().click();
+  await check(p, screen, 'Blatt RSV');
+  await close(p);
+  await p.locator('.tabs').getByText('Verlauf').click();
+  await p.getByRole('radio', { name: 'Gesundheit' }).click();
+  await check(p, screen, 'Verlauf Gesundheit');
+  await p.close();
+  p = await phone(screen, { more: [ev('v3', 'care', 26 * 36e5, { key: 'u4', planned: NOW - 26 * 36e5 })], update: false });
+  await check(p, screen, 'Heute, war die U4 schon');
+  await p.locator('.tabs').getByText('Gesundheit').click();
+  await check(p, screen, 'Gesundheit, noch leer');
   await p.close();
 
   // Zustände der Startseite
