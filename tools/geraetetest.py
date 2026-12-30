@@ -57,6 +57,15 @@ def find(pattern, wait=25):
     end = time.time() + wait
     while True:
         seen = nodes()
+        # Auf langsamen Rechnern meldet Android gern, der Startbildschirm reagiere nicht. Mit unserer App hat das nichts zu tun.
+        if any("isn't responding" in label(n) and "schlummr" not in label(n) for n in seen):
+            wait_button = next((n for n in seen if label(n) == "Wait"), None)
+            if wait_button is not None:
+                a, b, c, d = map(int, re.findall(r"-?\d+", wait_button.get("bounds")))
+                sh(f"input tap {(a + c) // 2} {(b + d) // 2}")
+                time.sleep(3)
+                end = max(end, time.time() + 20)
+                continue
         hits = [n for n in seen if re.search(pattern, label(n))]
         if hits:
             # Das kleinste Element ist die Taste selbst, nicht ihr Behälter
