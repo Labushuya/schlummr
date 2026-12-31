@@ -6,7 +6,7 @@ import { careItems, careState, degrees, doseWarning, medState, partName, planTex
 import { ageOf } from '../rhythm.js';
 import { sinceText } from '../live.js';
 import { buildReport } from '../report.js';
-import { haptic, notificationsAllowed, openUrl, print, requestNotifications } from '../native.js';
+import { exactAlarmsAllowed, haptic, notificationsAllowed, openExactAlarmSettings, openUrl, print, requestNotifications } from '../native.js';
 import { Choice, Sheet, Switch, describe, useApp, useWidth } from './common.js';
 import { Badge, Icon } from './icons.js';
 
@@ -40,6 +40,11 @@ function useGive() {
 
 /** Eine Erinnerung nützt nur, wenn sie erscheinen darf. */
 const allowReminders = () => { if (!notificationsAllowed()) requestNotifications(); };
+
+/** Ohne eigene Freigabe stellt Android ab Version 14 keine genauen Wecker. */
+export function LateNote() {
+  return exactAlarmsAllowed() ? null : html`<p class="note">Android darf Erinnerungen gerade verschieben, manchmal bis zu einer Stunde. <button class="link" onClick=${() => openExactAlarmSettings()}>Pünktlich erlauben</button></p>`;
+}
 
 /** Der Stand eines Mittels in einem Satz. @param {any} plan @param {ReturnType<typeof medState>} st @param {number} now @param {number} due */
 function medLine(plan, st, now, due) {
@@ -141,6 +146,7 @@ export function PlanSheet({ id, name = '' }) {
         <div class="field"><span>Uhrzeiten</span><div class="times">${p.times.map((/** @type {number} */ m, /** @type {number} */ i) => html`<input type="time" aria-label=${`${i + 1}. Uhrzeit`} value=${clockOfMinutes(m)} onInput=${(/** @type {any} */ e) => e.target.value && set({ times: p.times.map((/** @type {number} */ x, /** @type {number} */ k) => (k === i ? Number(e.target.value.slice(0, 2)) * 60 + Number(e.target.value.slice(3, 5)) : x)) })} />`)}</div></div>
         <label class="field"><span>Letzter Tag, falls es endet</span><input type="date" value=${p.until ?? ''} onInput=${(/** @type {any} */ e) => set({ until: e.target.value || null })} /></label>
         <${Switch} label="Erinnern" hint="Zur Uhrzeit, mit der Taste „Gegeben“ in der Benachrichtigung." on=${p.remind} onChange=${(/** @type {boolean} */ remind) => set({ remind })} />
+        ${p.remind ? html`<${LateNote} />` : null}
         ${/vitamin\s*d/i.test(p.name) ? html`<p class="quiet small">Empfohlen wird Vitamin D täglich bis zum zweiten Frühsommer, den euer Kind erlebt. Nehmt nur das Mittel und die Menge aus eurer Praxis, zu viel kann schaden.</p>` : null}`
       : html`<div class="two">
           <label class="field"><span>Abstand in Stunden</span><input type="text" inputmode="decimal" maxlength="4" autocomplete="off" value=${text.gap} onInput=${(/** @type {any} */ e) => setText({ ...text, gap: e.target.value })} /></label>

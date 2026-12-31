@@ -6,7 +6,8 @@ export const CHANGES = [
     "version": "0.6.1",
     "items": [
       "Behoben: Der Hinweis „Server nicht erreichbar“ kam und ging, obwohl der Server lief",
-      "Kurze Aussetzer im WLAN wiederholt die App jetzt still. Fehlt der Server wirklich, bleibt der Hinweis ruhig stehen und nennt den Grund"
+      "Kurze Aussetzer im WLAN wiederholt die App jetzt still. Fehlt der Server wirklich, bleibt der Hinweis ruhig stehen und nennt den Grund",
+      "Darf Android Erinnerungen verschieben, sagt die App das jetzt auch beim Medikament, mit Taste zum Ändern"
     ],
     "server": []
   },

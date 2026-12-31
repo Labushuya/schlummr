@@ -2,6 +2,7 @@ import { html, useEffect, useState } from '../../vendor/preact-htm.js';
 import { clock, clockOfMinutes, dayName, duration, fromIsoDate, toIsoDate, calendarDays, DAY } from '../time.js';
 import { ageLabel, normsAt, ageOf } from '../rhythm.js';
 import * as native from '../native.js';
+import { LateNote } from './health.js';
 import { Choice, Sheet, Switch, phoneName, useApp } from './common.js';
 import { Icon } from './icons.js';
 import { newer } from '../update.js';
@@ -236,7 +237,7 @@ export function RemindSheet() {
   const s = store.settings;
   return html`<${Sheet} title="Erinnerungen" onClose=${closeSheet}>
     ${native.notificationsAllowed() ? null : html`<p class="note">Benachrichtigungen sind für schlummr ausgeschaltet. <button class="link" onClick=${() => native.requestNotifications()}>Erlauben</button></p>`}
-    ${native.exactAlarmsAllowed() ? null : html`<p class="note">Android darf Erinnerungen gerade um einige Minuten verzögern. <button class="link" onClick=${() => native.openExactAlarmSettings()}>Pünktlich erlauben</button></p>`}
+    <${LateNote} />
     ${s.remindSleep || s.feedHours > 0 ? html`<${BatteryNote} />` : null}
     <${Switch} label="Vor dem Schlaffenster" hint="Damit genug Zeit zum Einschlafen bleibt." on=${s.remindSleep} onChange=${(/** @type {boolean} */ remindSleep) => remind(store, { remindSleep })} />
     ${s.remindSleep ? html`<${Choice} label="Vorlauf" value=${s.leadMin} onChange=${(/** @type {number} */ leadMin) => store.set({ leadMin })} options=${[[5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20 min']]} />

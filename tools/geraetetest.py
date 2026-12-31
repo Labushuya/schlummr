@@ -387,6 +387,16 @@ peer([{"id": i, "kind": "event", "child": kid, "type": "plan", "start": t - 3_60
        "data": {"name": name, "dose": "1 Tablette", "mode": "daily", "times": [slot], "until": None, "remind": True, "ended": False}} for i, name in meds.items()])
 sh(f"cmd jobscheduler run -f {PKG} 1", check=False)
 until("Keine Erinnerung ans Medikament geplant", lambda: all("reminder.med." + i in sh("dumpsys alarm") for i in meds), 90)
+# Ohne eigene Freigabe darf Android ab Version 14 Wecker verschieben. Nach der Freigabe stellt die App sie neu, dann auf die Minute.
+sh(f"appops set {PKG} SCHEDULE_EXACT_ALARM allow", check=False)
+
+
+def windows():
+    """Spielraum, den Android bei den Medikamenten-Weckern hat."""
+    return re.findall(r"reminder\.med\.[^\n]*\n(?:[^\n]*\n){0,3}?[^\n]*window=(\S+)", sh("dumpsys alarm"))
+
+
+until("Wecker sind nach der Freigabe nicht pünktlich", lambda: windows() and set(windows()) == {"0"}, 40)
 until("Die Erinnerung kommt nicht", lambda: all(f"Mila: {name}" in notes() for name in meds.values()), 280)
 assert '"Gegeben"' in notes(), "Taste „Gegeben“ fehlt"
 sh("cmd statusbar expand-notifications")

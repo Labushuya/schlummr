@@ -1,5 +1,6 @@
 package io.github.labushuya.schlummr
 
+import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -96,7 +97,7 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** Nach Neustart oder App-Update sind Alarme und Benachrichtigungen weg und müssen neu gesetzt werden. */
+/** Nach Neustart oder App-Update sind Alarme und Benachrichtigungen weg und müssen neu gesetzt werden. Nach der Freigabe auch, damit sie pünktlich sind. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
@@ -104,6 +105,7 @@ class BootReceiver : BroadcastReceiver() {
                 Live.refresh(context)
                 Background.plan(context)
             }
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> Live.refresh(context)
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 Live.refresh(context)
                 Background.plan(context)
