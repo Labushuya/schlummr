@@ -34,7 +34,7 @@ export function serverHints(store, now) {
   const s = store.settings;
   if (!s.syncUrl) return [];
   /** @type {Hint[]} */ const out = [];
-  const failed = store.syncState === 'error' ? store.syncError : '';
+  const failed = store.syncTrouble;
   const srv = s.server;
   if (failed === '401') {
     out.push({ id: 'key', title: 'Dieses Handy ist nicht mehr verbunden', text: 'Der Zugangsschlüssel wurde geändert. Öffne auf dem anderen Handy Einstellungen, Zwei Handys, „QR-Code zeigen“ und scanne ihn hier mit der Kamera. Deine Einträge bleiben erhalten und werden danach abgeglichen.', snooze: DAY });

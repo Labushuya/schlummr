@@ -377,6 +377,29 @@ await step('Zwei Handys gleichen sich ab', async () => {
   await a.waitForFunction(() => /schläft seit/.test(document.querySelector('.ring-center')?.textContent ?? ''));
 });
 
+await step('Aussetzer im WLAN: kein flackernder Hinweis', async () => {
+  const p = await phone();
+  let down = 0;
+  await p.route('**/sealed', (r) => (down-- > 0 ? r.abort() : r.continue()));
+  await p.evaluate(([u, t]) => globalThis.__schlummrStore.connect(u, t), [`http://127.0.0.1:${PORT}`, TOKEN]);
+  await p.getByLabel('Einstellungen').click();
+  const row = () => p.getByRole('button', { name: /^Zwei Handys/ }).innerText();
+  // Zusehen, was in der Zeile steht, auch zwischendurch
+  const watch = async (seconds) => { const seen = new Set(); for (let i = 0; i < seconds; i++) { await p.clock.runFor(1000); await p.waitForTimeout(15); seen.add(/nicht erreichbar/.test(await row())); } return [...seen]; };
+  await watch(3);
+  down = 1;
+  assert.deepEqual(await watch(45), [false], 'ein einzelner Aussetzer bleibt unsichtbar');
+  down = 1e6;
+  await watch(70);
+  assert.deepEqual(await watch(65), [true], 'ein echter Ausfall steht ruhig da');
+  await p.getByRole('button', { name: /^Zwei Handys/ }).click();
+  assert.match(await p.locator('.sheet [role=alert]').innerText(), /nicht erreichbar: die Verbindung ist abgerissen/);
+  down = 0;
+  await p.getByRole('button', { name: 'Jetzt abgleichen' }).click();
+  await p.locator('.sheet [role=alert]').waitFor({ state: 'detached' });
+  assert.match(await p.locator('.sheet').innerText(), /2 Aussetzer in 24 Stunden, zuletzt um/);
+});
+
 await step('Zweites Handy beim ersten Start verbinden, Rückfragen klären', async () => {
   const url = `http://127.0.0.1:${PORT}`;
   const rest = async (p) => { await p.clock.runFor(1500); await p.waitForFunction(() => globalThis.__schlummrStore.syncState !== 'busy'); };

@@ -2,6 +2,11 @@
 
 Versionen nach [SemVer](https://semver.org/lang/de/). Der Abschnitt einer Version erscheint auch in der App, sobald sie als Update bereitliegt.
 
+## 0.6.1
+
+- Behoben: Der Hinweis „Server nicht erreichbar“ kam und ging, obwohl der Server lief
+- Kurze Aussetzer im WLAN wiederholt die App jetzt still. Fehlt der Server wirklich, bleibt der Hinweis ruhig stehen und nennt den Grund
+
 ## 0.6.0
 
 - Neuer Bereich „Gesundheit“ mit Medikamenten, Temperatur, Vorsorge und Impfungen

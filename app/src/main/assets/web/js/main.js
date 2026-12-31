@@ -82,7 +82,13 @@ function App() {
 
   // Abgleich: beim Öffnen und dann jede halbe Minute, solange die App sichtbar ist
   useEffect(() => {
-    const wake = () => { setNow(clockNow()); store.sync(); updater.auto(); };
+    store.visible = () => !document.hidden;
+    const wake = () => {
+      setNow(clockNow());
+      if (!store.syncTrouble) store.misses = 0;
+      store.sync();
+      updater.auto();
+    };
     native.hooks.onResume = wake;
     const vis = () => { if (!document.hidden) wake(); };
     document.addEventListener('visibilitychange', vis);

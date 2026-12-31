@@ -67,7 +67,7 @@ function MedRow({ plan }) {
 function StaleNote() {
   const { store, now } = useApp();
   const s = store.settings;
-  if (!s.syncUrl || s.devices.length < 2 || (store.syncState !== 'error' && now - s.syncedAt < 30 * MIN)) return null;
+  if (!s.syncUrl || s.devices.length < 2 || (!store.syncTrouble && now - s.syncedAt < 30 * MIN)) return null;
   return html`<p class="note">Zuletzt abgeglichen ${sinceText(s.syncedAt, now)}. Frag kurz nach, ob schon etwas gegeben wurde, das hier noch fehlt.</p>`;
 }
 

@@ -6,6 +6,7 @@ import { Store } from './store.js';
 
 const store = new Store();
 store.load();
+store.visible = () => false;
 
 function live() {
   const now = Date.now();

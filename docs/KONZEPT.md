@@ -47,6 +47,7 @@ Nachts um drei mit einer Hand bedienbar: Ein Tipp hält den Moment fest, Details
 - **Zwei Timer gleichzeitig gestartet:** Der frühere bleibt.
 - **Alt und neu vertragen sich:** Ohne `bases` gilt „der Neuere gewinnt“, unbekannte Felder bleiben erhalten.
 - **Einladung per QR-Code:** Der Code führt auf `/verbinden` am eigenen Server. Der Schlüssel steht hinter dem `#` und wird nicht übertragen, verbunden wird erst nach Zustimmung.
+- **Aussetzer:** Jede Anfrage öffnet eine eigene Verbindung. Fehlt der Server, folgen drei stille Versuche nach 2, 6 und 15 Sekunden, erst dann steht es in der App und bleibt bis zum nächsten Erfolg stehen. Im Hintergrund zählt nichts, dort sperrt Android das Netz. Die letzten Aussetzer stehen mit Grund unter „Zwei Handys“.
 
 ## Bewusst nicht enthalten
 

@@ -5,6 +5,8 @@ import json
 import os
 import re
 import secrets
+import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -274,7 +276,39 @@ find("wach seit")
 
 step("Einladung öffnet die App, verbunden wird erst nach Zustimmung")
 TOKEN = secrets.token_hex(16)
-server = subprocess.Popen([sys.executable, str(Path(__file__).parent.parent / "sync-server/server.py")], env={**os.environ, "SCHLUMMR_TOKEN": TOKEN, "SCHLUMMR_DB": ":memory:", "SCHLUMMR_PORT": "9200"}, stderr=subprocess.DEVNULL)
+server = subprocess.Popen([sys.executable, str(Path(__file__).parent.parent / "sync-server/server.py")], env={**os.environ, "SCHLUMMR_TOKEN": TOKEN, "SCHLUMMR_DB": ":memory:", "SCHLUMMR_PORT": "9201"}, stderr=subprocess.DEVNULL)
+reused = []
+
+
+def sleepy_wifi():
+    """Wie ein WLAN im Schlaf: Beendet der Server eine Verbindung, erfährt das Handy nichts davon. Nutzt es sie weiter, reißt sie ab."""
+    def forward(phone):
+        with phone, socket.create_connection(("127.0.0.1", 9201)) as up:
+            closed = threading.Event()
+
+            def back():
+                try:
+                    while data := up.recv(65536):
+                        phone.sendall(data)
+                except OSError:
+                    pass
+                closed.set()
+            threading.Thread(target=back, daemon=True).start()
+            try:
+                while data := phone.recv(65536):
+                    if closed.is_set():
+                        reused.append(time.time())
+                        phone.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                        break
+                    up.sendall(data)
+            except OSError:
+                pass
+    while True:
+        threading.Thread(target=forward, args=(gate.accept()[0],), daemon=True).start()
+
+
+gate = socket.create_server(("0.0.0.0", 9200))
+threading.Thread(target=sleepy_wifi, daemon=True).start()
 
 
 def peer(changes=()):
@@ -383,6 +417,17 @@ shot("bericht")
 sh("input keyevent 4")
 time.sleep(2)
 until("App nach dem Drucken nicht mehr vorn", lambda: PKG in sh("dumpsys activity activities | grep -m1 -E 'ResumedActivity'"), 20)
+tap("^Heute$")
+find("wach seit")
+
+step("Abgleich in schlafendem WLAN: kein Hinweis auf einen fehlenden Server")
+tap("^Einstellungen")
+for _ in range(9):
+    time.sleep(9)
+    seen = [label(n) for n in nodes()]
+    assert not any("nicht erreichbar" in x for x in seen), seen
+find("Abgeglichen um")
+assert not reused, f"{len(reused)} Anfragen auf einer schon beendeten Verbindung"
 tap("^Heute$")
 find("wach seit")
 

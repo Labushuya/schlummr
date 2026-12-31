@@ -87,12 +87,21 @@ const TROUBLE = {
   database: ['Server erneuert sich', 'Der Server hat seine Datenbank erneuert und holt sich gleich alles von den Handys.'],
 };
 
+/** Warum eine Anfrage scheiterte, in Worten. @param {string} why Name der Ausnahme oder HTTP-Status */
+export function missText(why) {
+  if (why === 'foreign') return 'ein anderes Gerät hat geantwortet';
+  if (why === 'UnknownHostException') return 'der Name in der Adresse wurde nicht gefunden';
+  if (why === 'ConnectException' || why === 'NoRouteToHostException') return 'keine Verbindung möglich';
+  if (why === 'SocketTimeoutException') return 'keine Antwort';
+  return /^\d+$/.test(why) ? `Antwort ${why}` : 'die Verbindung ist abgerissen';
+}
+
 /** Zustand des Abgleichs in einem Satz. @param {import('../store.js').Store} store */
 function syncLine(store) {
   const s = store.settings;
   if (!s.syncUrl) return 'Nicht eingerichtet';
   const wait = store.dirty.size ? `${store.dirty.size} ${store.dirty.size === 1 ? 'Eintrag wartet' : 'Einträge warten'}` : '';
-  if (store.syncState === 'error') return [TROUBLE[store.syncError]?.[0] ?? 'Server nicht erreichbar', wait].filter(Boolean).join(', ');
+  if (store.syncTrouble) return [TROUBLE[store.syncTrouble]?.[0] ?? 'Server nicht erreichbar', wait].filter(Boolean).join(', ');
   const ask = store.questions.length;
   return [s.syncedAt ? `Abgeglichen um ${clock(s.syncedAt)}` : 'Verbindet', ask ? `${ask} ${ask === 1 ? 'Frage' : 'Fragen'} offen` : wait].filter(Boolean).join(', ');
 }
@@ -141,7 +150,9 @@ export function SyncSheet({ first = false, invite }) {
   const s = store.syncState;
   const on = !!st.syncUrl;
   const same = on && url.trim() === st.syncUrl && token.trim() === st.syncToken;
-  const good = on && s !== 'error' && !!st.syncedAt;
+  const trouble = store.syncTrouble;
+  const misses = st.syncMisses.filter((m) => m.at > now - DAY);
+  const good = on && !trouble && !!st.syncedAt;
   const off = Math.round(Math.abs(store.clockOff) / 60_000);
   const rename = () => { if (name.trim() !== st.deviceName) { store.set({ deviceName: name.trim() }); store.sync(); } };
   // Auf dem zweiten Handy: Sobald das Kind da ist, kann es losgehen
@@ -151,7 +162,7 @@ export function SyncSheet({ first = false, invite }) {
   return html`<${Sheet} title="Zwei Handys" onClose=${closeSheet}>
     ${good ? html`<p class="ok"><${Icon} name="check" size=${20} />${syncLine(store)}</p>`
       : on && !invite && !first ? null : html`<p class="quiet">${invite ? 'Die Angaben kommen vom anderen Handy. Gib diesem Handy noch einen Namen und tippe auf Verbinden.' : first ? 'Am schnellsten: Auf dem ersten Handy Einstellungen, Zwei Handys, „QR-Code zeigen“ und den Code hier mit der Kamera scannen. Oder dieselben Angaben eintragen.' : 'Beide Handys sprechen mit einem kleinen Server bei euch zu Hause, zum Beispiel auf dem Raspberry Pi. Ohne Server bleibt alles nur auf diesem Handy.'}</p>`}
-    ${s === 'error' ? html`<p class="note" role="alert">${TROUBLE[store.syncError]?.[1] ?? 'Der Server ist gerade nicht erreichbar. Einträge bleiben hier und werden später abgeglichen.'}</p>` : null}
+    ${trouble ? html`<p class="note" role="alert">${TROUBLE[trouble]?.[1] ?? `Der Server ist gerade nicht erreichbar: ${missText(trouble)}. Einträge bleiben hier und werden später abgeglichen.`}</p>` : null}
     ${good && first && !store.child ? html`<p class="note">Verbunden, aber auf dem Server ist noch kein Kind. Verbinde zuerst das andere Handy.</p>` : null}
     ${on ? serverHints(store, now).filter((h) => h.id !== 'key').map((h) => html`<section class="ask in" aria-label=${h.title}><h2>${h.title}</h2><${HintBody} h=${h} /></section>`) : null}
     ${on && off >= 3 ? html`<p class="note">Die Uhr dieses Handys geht etwa ${duration(off * 60_000)} ${store.clockOff > 0 ? 'vor' : 'nach'}. Schalte in Android die automatische Uhrzeit ein, sonst passen eure Zeiten nicht zusammen.</p>` : null}
@@ -160,7 +171,7 @@ export function SyncSheet({ first = false, invite }) {
       <label class="field"><span>Adresse des Servers</span><input type="url" inputmode="url" placeholder="http://raspberrypi:8787" value=${url} autocomplete="off" autocapitalize="off" onInput=${(/** @type {any} */ e) => setUrl(e.target.value)} /></label>
       <label class="field"><span>Zugangsschlüssel (SCHLUMMR_TOKEN)</span><input type="text" value=${token} autocomplete="off" autocapitalize="off" spellcheck=${false} onInput=${(/** @type {any} */ e) => setToken(e.target.value)} /></label>
       ${bad ? html`<p class="note">${bad}</p>` : null}
-      <button class="primary" disabled=${!!bad || !url.trim() || !token.trim() || s === 'busy'} onClick=${() => { store.set({ deviceName: name.trim() }); if (same) store.sync(); else store.connect(url, token); }}>Verbinden und abgleichen</button>`
+      <button class="primary" disabled=${!!bad || !url.trim() || !token.trim() || s === 'busy'} onClick=${() => { store.set({ deviceName: name.trim() }); if (same) store.sync(true); else store.connect(url, token); }}>Verbinden und abgleichen</button>`
       : html`${st.server?.join ? (code
           ? html`<div class="field"><span>Mit der Kamera des anderen Handys scannen. Es muss im selben WLAN sein.</span><${QrCode} text=${inviteLink(st.syncUrl, st.syncToken)} /></div>
               <p class="quiet small">Der Code enthält euren Zugangsschlüssel. Zeig ihn nur Leuten, die mitlesen dürfen.</p>`
@@ -172,7 +183,8 @@ export function SyncSheet({ first = false, invite }) {
         ${st.syncBackground ? html`<${BatteryNote} />` : null}
         <${ServerSwitch} />
         ${st.server?.version ? html`<p class="quiet small">Server ${st.server.version}, ${st.syncSealed ? 'verschlüsselt' : 'unverschlüsselt'}${st.server.saved ? `, zuletzt gesichert ${lower(dayName(st.server.saved, now))} um ${clock(st.server.saved)}` : ''}.</p>` : null}
-        <button class="secondary" disabled=${s === 'busy'} onClick=${() => store.sync()}>Jetzt abgleichen</button>
+        ${st.serverHints && misses.length ? html`<p class="quiet small">${misses.length === 1 ? 'Ein Aussetzer' : `${misses.length} Aussetzer`} in 24 Stunden, zuletzt um ${clock(misses[misses.length - 1].at)}: ${missText(misses[misses.length - 1].why)}.</p>` : null}
+        <button class="secondary" disabled=${s === 'busy'} onClick=${() => store.sync(true)}>Jetzt abgleichen</button>
         <div class="links"><button class="link" onClick=${() => setEdit(true)}>Serverdaten ändern</button>
           <button class="link" onClick=${() => { store.connect('', ''); setUrl(''); setToken(''); setEdit(true); }}>Abgleich beenden</button></div>`}
   <//>`;
@@ -291,7 +303,7 @@ export function Settings() {
     <${Group} title="Familie" hint="Wer dazugehört und welche Handys mitschreiben">
       ${store.children.map((c) => html`<li><button onClick=${() => openSheet({ kind: 'child', id: c.id })}><span class="sign kid-sign" data-swatch=${c.palette ?? 'violett'}>${c.name.trim().slice(0, 1).toUpperCase()}</span><span><b>${c.name}</b><small>${ageLabel(c, now)}</small></span><${Icon} name="next" size=${20} /></button></li>`)}
       <${Row} icon="plus" title=${child ? 'Weiteres Kind' : 'Kind anlegen'} now=${child ? 'Geschwister anlegen' : 'Oder unten das andere Handy verbinden'} onClick=${open('child')} />
-      <${Row} icon="phones" title="Zwei Handys" now=${syncLine(store)} mark=${!!s.syncUrl && (store.syncState === 'error' || store.questions.length > 0 || serverHints(store, now).length > 0)} onClick=${() => openSheet({ kind: 'sync', first: !child })} />
+      <${Row} icon="phones" title="Zwei Handys" now=${syncLine(store)} mark=${!!s.syncUrl && (!!store.syncTrouble || store.questions.length > 0 || serverHints(store, now).length > 0)} onClick=${() => openSheet({ kind: 'sync', first: !child })} />
     <//>
 
     <${Group} title="Im Alltag" hint="Was die App von sich aus tut und wie sie aussieht">

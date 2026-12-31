@@ -3,6 +3,14 @@
 /** @type {{version:string, items:string[], server:string[]}[]} */
 export const CHANGES = [
   {
+    "version": "0.6.1",
+    "items": [
+      "Behoben: Der Hinweis „Server nicht erreichbar“ kam und ging, obwohl der Server lief",
+      "Kurze Aussetzer im WLAN wiederholt die App jetzt still. Fehlt der Server wirklich, bleibt der Hinweis ruhig stehen und nennt den Grund"
+    ],
+    "server": []
+  },
+  {
     "version": "0.6.0",
     "items": [
       "Neuer Bereich „Gesundheit“ mit Medikamenten, Temperatur, Vorsorge und Impfungen",

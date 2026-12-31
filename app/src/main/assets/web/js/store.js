@@ -63,6 +63,8 @@ export const DEFAULTS = {
   serverSnooze: /** @type {Record<string, number>} */ ({}),
   deviceId: '',
   deviceName: '',
+  /** Kurze Aussetzer der letzten 24 Stunden, für die Suche nach der Ursache. @type {{at:number, why:string}[]} */
+  syncMisses: [],
   /** Alle Handys am selben Server. @type {{id:string, name:string, app:string, seen:number}[]} */
   devices: [],
   /** Verschieden geänderte Einträge, über die noch jemand entscheiden soll. @type {{id:string, at:number, mine:any, theirs:any}[]} */
@@ -71,10 +73,15 @@ export const DEFAULTS = {
 /** @typedef {typeof DEFAULTS} Settings */
 
 /** Nur diese Schlüssel hängen am Gerät und wandern nicht in die Sicherung. */
-const DEVICE_ONLY = ['syncToken', 'syncTokenNext', 'syncSealed', 'server', 'serverUpdated', 'serverHints', 'serverSnooze', 'stillGoing', 'careSnooze', 'medSkip', 'syncUrl', 'syncCursor', 'syncedAt', 'syncBackground', 'syncServer', 'deviceId', 'deviceName', 'devices', 'clashes', 'updateCheckedAt', 'update', 'seenVersion'];
+const DEVICE_ONLY = ['syncToken', 'syncTokenNext', 'syncSealed', 'server', 'serverUpdated', 'serverHints', 'serverSnooze', 'stillGoing', 'careSnooze', 'medSkip', 'syncUrl', 'syncCursor', 'syncedAt', 'syncBackground', 'syncServer', 'syncMisses', 'deviceId', 'deviceName', 'devices', 'clashes', 'updateCheckedAt', 'update', 'seenVersion'];
 
 /** Sprache zwischen App und Server. Ältere Server kennen nur „der Neuere gewinnt“. */
 export const PROTOCOL = 2;
+
+/** So bald folgt der nächste Versuch, wenn der Server fehlt. Erst wenn alle scheitern, erfährt es jemand: Das WLAN wacht vielleicht nur auf. */
+const RETRY = [2000, 6000, 15_000];
+/** Daran ändert ein zweiter Versuch nichts. */
+const FINAL = ['400', '401', '413', 'storage', 'database'];
 
 export const uid = () => {
   const b = crypto.getRandomValues(new Uint8Array(12));
@@ -94,6 +101,9 @@ export class Store {
     this.version = 0;
     /** @type {'off'|'idle'|'busy'|'error'} */ this.syncState = 'off';
     this.syncError = '';
+    /** Was die Oberfläche als Störung zeigt. Bleibt stehen, bis ein Abgleich klappt. */ this.syncTrouble = '';
+    /** Vergebliche Versuche hintereinander. */ this.misses = 0;
+    /** Im Hintergrund sperrt Android das Netz, dort zählt kein Fehlschlag. */ this.visible = () => true;
     /** @type {Event[]} */ this._events = [];
     this._eventsVersion = -1;
     /** @type {Child[]} */ this._children = [];
@@ -447,7 +457,9 @@ export class Store {
     if (res.error) throw new Error(res.error);
     this.set({ devices: res.devices });
   }
-  async sync() {
+  /** @param {boolean} [asked] von Hand gestartet: Dann zählt gleich das erste Ergebnis */
+  async sync(asked = false) {
+    if (asked) this._asked = true;
     const { syncUrl } = this.settings;
     if (!syncUrl) return;
     if (this.syncState === 'busy') {
@@ -465,7 +477,9 @@ export class Store {
       if (syncUrl !== this.settings.syncUrl) return;
       if (res.error) throw new Error(res.error);
       this.syncState = 'idle';
-      this.syncError = '';
+      this.syncError = this.syncTrouble = '';
+      this.misses = 0;
+      this._asked = false;
       this._healed = false;
       this.take(sent, res);
       this.clockOff = res.now ? this.now() - res.now : 0;
@@ -488,12 +502,27 @@ export class Store {
       this.syncError = String(/** @type {any} */ (e)?.message ?? e);
       // Der Server hat seine Datenbank gerade erneuert: gleich noch einmal, dann bekommt er alles
       if (this.syncError === 'database' && !this._healed) this._again = this._healed = true;
+      this.missed();
       this.emit();
     }
     if (this._again) {
       this._again = false;
       this.scheduleSync(this.syncState === 'error' ? 2000 : 50);
     }
+  }
+  /** Ein Versuch ist gescheitert: still wiederholen oder als Störung zeigen? */
+  missed() {
+    const why = this.syncError;
+    const now = this._asked || !this.settings.syncedAt;
+    this._asked = false;
+    if (FINAL.includes(why)) {
+      this.syncTrouble = why;
+      return;
+    }
+    if (!this.visible()) return;
+    if (++this.misses === 1) this.set({ syncMisses: [...this.settings.syncMisses.filter((m) => m.at > this.now() - DAY), { at: this.now(), why }].slice(-20) });
+    if (now || this.misses > RETRY.length) this.syncTrouble = why;
+    else this.scheduleSync(RETRY[this.misses - 1]);
   }
   /** Antwort des Servers einarbeiten. @param {any[]} sent @param {{changes:any[], conflicts?:any[]}} res */
   take(sent, res) {
@@ -536,11 +565,12 @@ export class Store {
     this.base = {};
     native.setKv('dirty', [...this.dirty]);
     native.setKv('base', {});
-    this.set({ syncUrl: url.trim(), syncToken: token.trim(), syncCursor: 0, syncedAt: 0, syncServer: '', syncSealed: false, syncTokenNext: '', server: null, serverUpdated: null, serverSnooze: {}, devices: [], clashes: [] });
+    this.set({ syncUrl: url.trim(), syncToken: token.trim(), syncCursor: 0, syncedAt: 0, syncMisses: [], syncServer: '', syncSealed: false, syncTokenNext: '', server: null, serverUpdated: null, serverSnooze: {}, devices: [], clashes: [] });
     this.clockOff = 0;
     native.plan();
     this.syncState = url.trim() ? 'idle' : 'off';
-    this.syncError = '';
+    this.syncError = this.syncTrouble = '';
+    this.misses = 0;
     this.emit();
     return this.sync();
   }

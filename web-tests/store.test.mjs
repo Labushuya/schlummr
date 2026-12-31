@@ -302,6 +302,49 @@ test('Gesundheit: Plan, Gabe und Termin laufen über einen Server, der sie noch 
   assert.deepEqual(content(a), content(b));
 });
 
+test('Aussetzer: erst still wiederholen, dann melden, und die Meldung bleibt bis zum Erfolg stehen', async (t) => {
+  const real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  const { url } = await server(t, 18808);
+  const s = make();
+  s.saveChild({ name: 'Kind', birth: '2026-11-02' });
+  let down = 0;
+  /** @type {string[]} */ const whileBusy = [];
+  globalThis.fetch = (...a) => { whileBusy.push(s.syncTrouble); return down-- > 0 ? Promise.reject(new Error('SocketException')) : real(...a); };
+  const run = async (asked) => { await s.sync(asked); clearTimeout(s._syncTimer); return s.syncTrouble; };
+  await s.connect(url, TOKEN);
+  clearTimeout(s._syncTimer);
+  // Ein einzelner Aussetzer fällt niemandem auf, steht aber im Protokoll
+  down = 1;
+  assert.equal(await run(), '');
+  assert.equal(await run(), '');
+  assert.equal(s.syncState, 'idle');
+  assert.deepEqual(s.settings.syncMisses.map((m) => m.why), ['SocketException']);
+  // Bleibt der Server weg, kommt die Meldung und flackert während der nächsten Versuche nicht
+  down = 99;
+  assert.deepEqual([await run(), await run(), await run(), await run()], ['', '', '', 'SocketException']);
+  assert.equal(s.settings.syncMisses.length, 2, 'ein Ausfall zählt einmal');
+  await run();
+  assert.equal(whileBusy.at(-1), 'SocketException');
+  down = 0;
+  assert.equal(await run(), '');
+  // Im Hintergrund sperrt Android das Netz: zählt nicht
+  s.visible = () => false;
+  down = 99;
+  for (let i = 0; i < 6; i++) assert.equal(await run(), '');
+  assert.equal(s.settings.syncMisses.length, 2);
+  // Von Hand gestartet: gleich Bescheid geben
+  s.visible = () => true;
+  assert.equal(await run(true), 'SocketException');
+});
+
+test('Jede Anfrage öffnet eine eigene Verbindung', () => {
+  // Der Server beendet ruhende Verbindungen nach 20 s, die App fragt alle 30 s. Wiederverwendet scheitert jede zweite Anfrage,
+  // wenn das Ende im schlafenden WLAN verloren geht.
+  const kt = readFileSync(new URL('../app/src/main/kotlin/io/github/labushuya/schlummr/Http.kt', import.meta.url), 'utf8');
+  assert.match(kt, /setRequestProperty\("Connection", "close"\)/);
+});
+
 const hex = (b) => Buffer.from(b).toString('hex');
 const bytes = (h) => new Uint8Array(Buffer.from(h, 'hex'));
 /** Einfacher Webserver, der sich als Abgleich-Server ausgibt. */
@@ -515,13 +558,12 @@ test('Hinweise zum Server: nur wenn etwas zu tun ist, „Später“ gilt eine We
   assert.equal(serverNews(s, s.t).id, 'low');
   s.settings.server = ok;
   // Ausfall: erst nach einem Tag, vorher ist es ein Ausflug
-  s.syncState = 'error';
-  s.syncError = 'ConnectException';
+  s.syncTrouble = 'ConnectException';
   s.settings.syncedAt = s.t - 10 * 60 * MIN;
   assert.deepEqual(ids(), []);
   s.settings.syncedAt = s.t - 30 * 60 * MIN;
   assert.deepEqual(ids(), ['away']);
-  s.syncError = 'storage';
+  s.syncTrouble = 'storage';
   assert.deepEqual(ids(), ['storage']);
   const py = readFileSync(new URL('../sync-server/server.py', import.meta.url), 'utf8');
   assert.equal(py.match(/^VERSION = "([^"]+)"/m)[1], SERVER, 'server.js und server.py nennen dieselbe Version');

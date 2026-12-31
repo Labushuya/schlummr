@@ -40,6 +40,9 @@ object Http {
             instanceFollowRedirects = false
             setFixedLengthStreamingMode(body.size)
             setRequestProperty("Content-Type", type)
+            // Android hielte die Verbindung fünf Minuten vor, der Server beendet sie nach zwanzig Sekunden. Geht das im schlafenden
+            // WLAN unter, liefe die nächste Anfrage ins Leere. Also jedes Mal eine neue.
+            setRequestProperty("Connection", "close")
             if (token != null) setRequestProperty("Authorization", "Bearer $token")
         }
         try {
