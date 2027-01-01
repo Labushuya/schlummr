@@ -94,7 +94,7 @@ def scroll_to(text):
     for _ in range(12):
         seen = [list(map(int, re.findall(r"-?\d+", n.get("bounds")))) for n in nodes() if label(n) == text]
         for a, b, c, d in seen:
-            if d - b > 60 and 600 < (b + d) // 2 < 1900:
+            if d - b > 60 and 600 < (b + d) // 2 < 2120:
                 sh(f"input tap {(a + c) // 2} {(b + d) // 2}")
                 time.sleep(1.2)
                 return
