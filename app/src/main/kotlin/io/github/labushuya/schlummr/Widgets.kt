@@ -164,8 +164,10 @@ object Widgets {
                 if (fit.level == 0) v.setViewVisibility(R.id.w_c1, View.GONE) else button(v, face, 1, face.sleepKey)
             }
             R.layout.w_sleep_card -> {
-                v.setTextViewText(R.id.w_word, face.title.substringBefore(SINCE))
-                show(v, R.id.w_since, if (SINCE in face.title) "seit ${face.title.substringAfter(SINCE)}" else "")
+                // Groß, was ist, darunter der Rest: „Schläft“ und „seit 18:42“, „Trinkt“ und „links“
+                val cut = face.title.indexOf(if (SINCE in face.title) SINCE else " ").takeIf { it > 0 } ?: face.title.length
+                v.setTextViewText(R.id.w_word, face.title.take(cut).trimEnd(',', ':'))
+                show(v, R.id.w_since, face.title.drop(cut).trim())
                 clock(v, face, fit.level > 0)
                 progress(v, face, fit.level == 2)
                 forecast(v, face, fit.level == 2)

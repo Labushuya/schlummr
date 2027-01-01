@@ -1,5 +1,6 @@
 package io.github.labushuya.schlummr
 
+import android.annotation.TargetApi
 import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
@@ -68,6 +69,7 @@ class WidgetGallery : Activity() {
         }
     }
 
+    @TargetApi(29)
     private fun themed(night: Boolean, scale: Float, density: Float): Context = createConfigurationContext(
         Configuration(resources.configuration).apply {
             uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
