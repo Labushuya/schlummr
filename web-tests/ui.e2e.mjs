@@ -518,7 +518,7 @@ await step('Betrieb mit Android-Brücke (nachgebildet)', async () => {
       installUpdate: (id) => { s.calls.push('install'); later(() => { globalThis.__schlummr.onUpdateProgress(40); }); s.installId = id; }, openUrl: (u) => s.calls.push(str(u)),
       notificationsAllowed: () => false, requestNotifications: () => s.calls.push('ask'),
       exactAlarmsAllowed: () => false, openExactAlarmSettings: () => {}, batteryFree: () => false, openBatterySettings: () => s.calls.push('battery'),
-      canPinWidget: () => true, pinWidget: () => s.calls.push('pin'), plan: () => s.calls.push('plan'),
+      canPinWidget: () => true, pinWidget: (which) => s.calls.push(`pin ${which}`), plan: () => s.calls.push('plan'),
       backupState: () => JSON.stringify(s.backup ?? { on: false, name: '', at: 0, error: false }), backupOff: () => { s.backup = null; },
       chooseBackupFolder: (id) => { s.backup = { on: true, name: 'schlummr', at: Date.now(), error: false }; later(() => globalThis.__schlummr.resolve(id, true)); }, backupNow: (id) => later(() => globalThis.__schlummr.resolve(id, true)),
       exportFile: (id, name, mime, text) => { s.file = { name, mime, text }; later(() => globalThis.__schlummr.resolve(id, true)); },
@@ -568,8 +568,11 @@ await step('Betrieb mit Android-Brücke (nachgebildet)', async () => {
   assert.match(await p.locator('.sheet').innerText(), /Ordner „schlummr“, zuletzt heute um/);
   await p.locator('.sheet').getByLabel('Schließen').click();
   assert.equal(await p.getByRole('button', { name: /^Automatisch sichern Täglich, zuletzt heute/ }).count(), 1);
-  await p.getByRole('button', { name: /^Widget/ }).click();
-  assert.ok(await fake(() => globalThis.__fake.calls.includes('pin')));
+  await p.getByRole('button', { name: /^Widgets/ }).click();
+  for (const n of ['Schlaf', 'Überblick', 'Tageskreis', 'Eintragen']) await p.getByRole('button', { name: `${n} hinzufügen` }).click();
+  assert.deepEqual(await fake(() => globalThis.__fake.calls.filter((c) => c.startsWith('pin'))), ['pin sleep', 'pin today', 'pin ring', 'pin quick']);
+  assert.ok(await p.locator('.widgets img').evaluateAll((l) => l.length === 4 && l.every((i) => i.complete && i.naturalWidth > 100)), 'Bilder der Widgets fehlen');
+  await p.locator('.sheet').getByLabel('Schließen').click();
   // Update: von selbst gefunden, erst Freigabe, dann Fortschritt, Fehler und neuer Versuch
   assert.equal(await fake(() => globalThis.__fake.calls.filter((c) => c === 'check').length), 1);
   await p.getByRole('button', { name: /^Version 0.2.0 0.3.0 liegt bereit/ }).click();

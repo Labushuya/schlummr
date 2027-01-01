@@ -3,6 +3,19 @@
 /** @type {{version:string, items:string[], server:string[]}[]} */
 export const CHANGES = [
   {
+    "version": "0.7.0",
+    "items": [
+      "Vier Widgets für den Startbildschirm: Schlaf, Überblick, Tageskreis und Eintragen. Auswahl unter Einstellungen, Widgets",
+      "Sie sagen zuerst, was ist und was kommt: „Schläft seit 13:12, Aufwachen etwa 14:10“ oder „Wach seit 14:21, Einschlafen etwa 16:15“",
+      "Größe frei ziehbar: Mit mehr Platz zeigt ein Widget mehr, statt die Tasten breit zu ziehen",
+      "Alle Tasten tragen direkt ein, ohne die App zu öffnen. Auch Stillen mit Seite, Flasche mit Menge und Brei",
+      "Vertippt? Die Taste zeigt danach einige Sekunden „Zurück“",
+      "Neu geschätzt: wann euer Kind aufwacht, am Tag wie in der Nacht. Steht auch im Tagesverlauf",
+      "Ein schon hingelegtes Widget wird von selbst zum neuen Überblick"
+    ],
+    "server": []
+  },
+  {
     "version": "0.6.1",
     "items": [
       "Behoben: Der Hinweis „Server nicht erreichbar“ kam und ging, obwohl der Server lief",

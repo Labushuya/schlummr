@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Helles und dunkles Bild liegen im Widget übereinander -->
+    <item name="widget_day" format="float" type="dimen">0.0</item>
+    <item name="widget_night" format="float" type="dimen">1.0</item>
+</resources>

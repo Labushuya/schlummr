@@ -49,6 +49,28 @@ class EditsTest {
     }
 
     @Test
+    fun `Stillen aus dem Widget laeuft wie in der App gestartet`() {
+        val feed = Edits.create("ef", "k", "breast", 5 * min, Edits.firstSide("R", 5 * min), "handy")
+        assertTrue(Edits.isOpen(feed))
+        assertEquals("R", Edits.openSide(feed))
+        assertEquals(3 * min, Edits.elapsed(feed, 8 * min))
+    }
+
+    @Test
+    fun `Zuruecknehmen loescht Neues, stellt Altes wieder her und ist immer neuer`() {
+        val diaper = Edits.create("cd", "k", "diaper", 5 * min, JSONObject().put("wet", true), "handy")
+        val gone = Edits.undo(diaper, null, 5 * min)
+        assertTrue(gone.getBoolean("deleted"))
+        assertTrue(gone.getLong("updatedAt") > diaper.getLong("updatedAt"))
+        val before = sleep(1000)
+        val stopped = Edits.stopSleep(before, 30 * min)
+        val back = Edits.undo(stopped, before, 31 * min)
+        assertTrue(Edits.isOpen(back))
+        assertEquals("in der Trage", back.getString("note"))
+        assertEquals(31 * min, back.getLong("updatedAt"))
+    }
+
+    @Test
     fun `Seite wechseln und nach Pause weiter`() {
         val changed = Edits.switchSide(feed(Triple("L", 0, null)), 6 * min)
         assertEquals("R", Edits.openSide(changed))

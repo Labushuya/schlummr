@@ -1,9 +1,10 @@
-// Was Android ohne geöffnete App wissen muss: laufende Timer, nächste Erinnerungen, Text fürs Widget. Immer für alle Kinder.
+// Was Android ohne geöffnete App wissen muss: laufende Timer, nächste Erinnerungen, Inhalt der Widgets. Immer für alle Kinder.
 
 import { MIN, HOUR, addDays, clock, duration, startOfDay } from './time.js';
-import { SIDE, brief } from './labels.js';
+import { SIDE } from './labels.js';
 import { careItems, careState, eveOf, medState } from './health.js';
 import { ageOf, inNight, positionFactor, sideTotals, statusOf } from './rhythm.js';
+import { widgetOf } from './widget.js';
 
 /** @typedef {import('./store.js').Store} Store */
 /** @typedef {import('./rhythm.js').Status} Status */
@@ -51,21 +52,7 @@ export function buildLive(store, kids, now) {
   for (const kid of kids) addKid(live, store, kid, now);
   const mine = kids.find((k) => k.child.id === store.child?.id);
   if (!mine) return live;
-  const { child, status } = mine;
-  const sleep = store.runningSleep(child.id);
-  const lastFeed = store.lastOf(child.id, ['breast', 'bottle', 'solid']);
-  const last = store.lastTouched(child.id);
-  const lastAt = last ? (last.type === 'sleep' && last.end != null ? last.end : last.start) : 0;
-  live.widget = {
-    title: sleep ? `${child.name} schläft` : status.state === 'awake' || status.state === 'nightwake' ? `${child.name} ist wach` : child.name,
-    base: sleep ? sleep.start : 'since' in status ? status.since : 0,
-    text: status.state === 'awake' ? `Müde etwa ${clock(status.next.from)} bis ${clock(status.next.to)}` : lastFeed ? `Zuletzt getrunken ${clock(lastFeed.start)}` : '',
-    asleep: !!sleep,
-    note: last && now - lastAt < 24 * HOUR ? `Zuletzt: ${brief(last)}, ${clock(lastAt)}` : '',
-    others: kids.filter((k) => k !== mine).map((k) => `${k.child.name}: ${short(k.status, now, false)}`).join(', '),
-    child: child.id,
-    name: child.name,
-  };
+  live.widget = widgetOf(store, mine, now, kids.filter((k) => k !== mine).map((k) => `${k.child.name}: ${short(k.status, now, false)}`).join(', '));
   return live;
 }
 

@@ -5,8 +5,20 @@
     <color name="ink">#F4F0F8</color>
     <color name="muted">#BBAFC7</color>
     <color name="sleep">#A996E4</color>
-    <color name="tile_sleep">#4E4377</color>
-    <color name="tile_feed">#6B3A50</color>
-    <color name="tile_wet">#5E5128</color>
-    <color name="tile_dirty">#5B3C24</color>
+    <color name="tone_sleep">#A996E4</color>
+    <color name="tone_sleep_pflaume">#CF93D3</color>
+    <color name="tone_breast">#EC6A94</color>
+    <color name="tone_bottle">#4FA3D8</color>
+    <color name="tone_solid">#6DB56B</color>
+    <color name="tone_wet">#D8B431</color>
+    <color name="tone_dirty">#B0703F</color>
+    <color name="on_tone">#1A1420</color>
+    <color name="window">#F0B35C</color>
+    <color name="raised">#3D3448</color>
+    <color name="track">#574B65</color>
+    <color name="track_night">#342B3F</color>
+    <color name="card_top">#352C40</color>
+    <color name="card_bottom">#211A29</color>
+    <color name="card_top_pflaume">#402637</color>
+    <color name="card_bottom_pflaume">#281822</color>
 </resources>

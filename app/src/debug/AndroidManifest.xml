@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Nur für tools/geraetetest.py, in der fertigen App nicht enthalten -->
+        <activity android:name=".WidgetGallery" android:exported="true" />
+    </application>
+</manifest>

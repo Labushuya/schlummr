@@ -1,6 +1,6 @@
 import { html } from '../../vendor/preact-htm.js';
 import { DAY, HOUR, MIN, clock, duration, startOfDay, stopwatch } from '../time.js';
-import { ageLabel, ageOf, dayStats, planDay, sideTotals } from '../rhythm.js';
+import { ageLabel, ageOf, dayStats, planDay, sideTotals, wakeForecast } from '../rhythm.js';
 import { SIDE } from '../labels.js';
 import { STILL, longTimer, short } from '../live.js';
 import { haptic } from '../native.js';
@@ -164,6 +164,7 @@ function DayList() {
   const s = dayStats(child, store.events, today, now, status.model);
   const plan = planDay(status, now).filter((p) => !p.running).reverse();
   const list = store.events.filter((e) => e.child === child.id && (e.end ?? now) >= today).reverse();
+  const wakes = status.state === 'asleep' ? wakeForecast(child, store.events, status, now).at : 0;
   let n = s.naps + plan.filter((p) => p.kind === 'nap').length;
   return html`<section class="day">
     <div class="head-row"><h2>Heute</h2><button class="link" onClick=${() => openSheet({ kind: 'pick' })}><${Icon} name="plus" size=${18} />Nachtragen</button></div>
@@ -171,7 +172,9 @@ function DayList() {
     <ul class="events line">
       ${plan.map((p) => html`<li class="future"><div class="event"><${Badge} tone="sleep" outline=${true} />
         <span class="event-main"><span class="event-text"><span>${p.kind === 'night' ? 'Nachtschlaf' : `${n--}. Nickerchen`}</span><small>${p.to ? `etwa ${duration(p.to - p.from)}` : 'vermutlich'}</small></span><span class="event-when">etwa ${clock(p.from)}</span></span></div></li>`)}
-      ${plan.length && list.length ? html`<li class="now-line"><span>Jetzt, ${clock(now)}</span></li>` : null}
+      ${wakes > now ? html`<li class="future"><div class="event"><${Badge} tone="sleep" name="wake" outline=${true} />
+        <span class="event-main"><span class="event-text"><span>Aufwachen</span><small>vermutlich</small></span><span class="event-when">etwa ${clock(Math.round(wakes / (5 * MIN)) * 5 * MIN)}</span></span></div></li>` : null}
+      ${(plan.length || wakes > now) && list.length ? html`<li class="now-line"><span>Jetzt, ${clock(now)}</span></li>` : null}
       ${list.map((e) => html`<${EventRow} key=${e.id} e=${e} ago=${true} />`)}
     </ul>
     <p class="quiet small">${status.model.wakeSamples >= 3

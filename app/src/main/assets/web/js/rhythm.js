@@ -228,6 +228,12 @@ export function isNightSleep(s, bed, morning, now) {
 
 // ---------------------------------------------------------------- Lernen
 
+/** Beginnt mit diesem Schlaf die Nacht? @param {Event[]} list nach Beginn sortiert @param {number} i @param {number} bed @param {number} morning @param {number} now */
+function firstOfNight(list, i, bed, morning, now) {
+  const before = list[i - 1];
+  return !before || before.end == null || list[i].start - before.end > 4 * HOUR || !isNightSleep(before, bed, morning, now);
+}
+
 /** Gewichteter Median. @param {{v:number,w:number}[]} xs */
 export function weightedMedian(xs) {
   const s = [...xs].sort((a, b) => a.v - b.v);
@@ -290,6 +296,9 @@ export function learn(child, events, now) {
 
   /** @type {{v:number,w:number}[]} */ const wakes = [];
   /** @type {{v:number,w:number}[]} */ const naps = [];
+  /** @type {{v:number,w:number}[]} */ const dawns = [];
+  /** Wie lange ein Stück Nachtschlaf dauert: das erste am Abend und die danach. @type {{first:{v:number,w:number}[], later:{v:number,w:number}[]}} */
+  const stretches = { first: [], later: [] };
   for (let i = 0; i < list.length; i++) {
     const s = list[i];
     if (s.end == null) continue;
@@ -302,6 +311,11 @@ export function learn(child, events, now) {
       if (r > 0.1 && r < 3.2) naps.push({ v: r, w: weight });
     }
     const next = list[i + 1];
+    if (night) {
+      stretches[firstOfNight(list, i, bed, morning, now) ? 'first' : 'later'].push({ v: (s.end - s.start) / MIN, w: weight });
+      const m = minuteOfDay(s.end);
+      if (m > morning - 120 && m < morning + 180 && (!next || next.start - s.end > 4 * HOUR || !isNightSleep(next, bed, morning, now))) dawns.push({ v: m, w: weight });
+    }
     if (!next) continue;
     const gap = (next.start - s.end) / MIN;
     if (gap < 12 || gap > then.wakeHi * 2.2) continue; // kurz aufgewacht bzw. vermutlich nicht eingetragen
@@ -317,6 +331,8 @@ export function learn(child, events, now) {
     const trust = xs.length / (xs.length + k);
     return clamp(mix(1, weightedMedian(xs), trust), 0.6, 1.6);
   };
+  /** Mittlere Dauer, erst ab drei Nächten. @param {{v:number,w:number}[]} xs */
+  const typical = (xs) => (xs.length < 3 ? null : weightedMedian(xs));
   const wakeRatio = ratio(wakes, 6);
   const napRatio = ratio(naps, 5);
   return {
@@ -324,6 +340,9 @@ export function learn(child, events, now) {
     weeks: rhythmWeeks,
     bed,
     morning,
+    // Wann die Nacht wirklich endet. Eine eingestellte Zeit gilt wie eingestellt.
+    dawn: child.morning == null && dawns.length >= 2 ? Math.round(mix(morning, weightedMedian(dawns), dawns.length / (dawns.length + 3))) : morning,
+    stretch: { first: typical(stretches.first), later: typical(stretches.later) },
     wake: norms.wake * wakeRatio,
     nap: clamp(norms.nap * napRatio, 25, 180),
     wakeSamples: wakes.length,
@@ -408,6 +427,26 @@ export function statusOf(child, events, now) {
   return { state: /** @type {const} */ ('awake'), model, since: wake.at, next, phase };
 }
 /** @typedef {ReturnType<typeof statusOf>} Status */
+
+/**
+ * Wann wacht das Kind vermutlich auf? Beim Nickerchen nach üblicher Dauer. In der Nacht nach der üblichen Länge eines
+ * Schlafstücks, höchstens bis zum üblichen Morgen. Ohne Eintragungen vom nächtlichen Wachwerden bleibt der Morgen.
+ * @param {Child} child @param {Event[]} events @param {Status} status @param {number} now
+ * @returns {{at:number, dawn:number|null}} dawn: Ende der Nacht, am Tag null
+ */
+export function wakeForecast(child, events, status, now) {
+  const m = status.model;
+  const since = status.state === 'asleep' ? status.since : now;
+  if (status.state !== 'nightwake' && !(status.state === 'asleep' && status.night)) return { at: since + m.nap * MIN, dawn: null };
+  const today = atMinute(since, m.dawn);
+  const dawn = today > since + 30 * MIN ? today : atMinute(addDays(since, 1), m.dawn);
+  if (status.state !== 'asleep') return { at: dawn, dawn };
+  const list = sleepsOf(events, child.id);
+  const i = list.findIndex((s) => s.id === status.sleep.id);
+  const usual = m.stretch[firstOfNight(list, i, m.bed, m.morning, now) ? 'first' : 'later'];
+  const at = usual ? since + usual * MIN : dawn;
+  return { at: at > dawn - 45 * MIN ? dawn : at, dawn };
+}
 
 /**
  * Plan bis zum Nachtschlaf: vermutete Nickerchen und Bettzeit.

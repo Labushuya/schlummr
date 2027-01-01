@@ -18,6 +18,7 @@ import { BackupSheet, ChildFields, ChildSheet, ChildrenSheet, LookSheet, RemindS
 import { DeviceSheet, ServerSheet } from './ui/server.js';
 import { CareSheet, Health, PlanSheet, ReportSheet, healthOpen } from './ui/health.js';
 import { AppSheet, NewsSheet, UpdateCard, changesSince } from './ui/update.js';
+import { WidgetsSheet } from './ui/widgets.js';
 
 // Für Tests und Bildschirmfotos lässt sich die Uhr verstellen.
 /** @type {any} */ const w = globalThis;
@@ -153,7 +154,7 @@ function App() {
   useLayoutEffect(() => { document.querySelector('.scroll')?.scrollTo(0, 0); }, [tab]);
 
   const ctx = { store, now, status, kids, openSheet: setSheet, closeSheet: () => setSheet(null), go: setTab, toast: (/** @type {any} */ t) => setToast({ ...t, key: Math.random() }), updater };
-  const S = sheet && { breast: BreastSheet, bottle: BottleSheet, solid: SolidSheet, edit: EditSheet, new: EditSheet, pick: PickSheet, children: ChildrenSheet, child: ChildSheet, sync: SyncSheet, backup: BackupSheet, remind: RemindSheet, look: LookSheet, app: AppSheet, news: NewsSheet, server: ServerSheet, device: DeviceSheet, plan: PlanSheet, care: CareSheet, report: ReportSheet }[/** @type {'edit'} */ (sheet.kind)];
+  const S = sheet && { breast: BreastSheet, bottle: BottleSheet, solid: SolidSheet, edit: EditSheet, new: EditSheet, pick: PickSheet, children: ChildrenSheet, child: ChildSheet, sync: SyncSheet, backup: BackupSheet, remind: RemindSheet, look: LookSheet, app: AppSheet, news: NewsSheet, server: ServerSheet, device: DeviceSheet, plan: PlanSheet, care: CareSheet, report: ReportSheet, widgets: WidgetsSheet }[/** @type {'edit'} */ (sheet.kind)];
   const open = S ? html`<${S} key=${`${sheet.kind}${sheet.id ?? ''}${sheet.type ?? ''}${sheet.careKey ?? ''}${sheet.plan ?? ''}${sheet.invite?.token ?? ''}`} ...${sheet} />` : null;
   // Noch kein Kind: Startseite, die Einstellungen sind trotzdem erreichbar
   if (!child) return html`<${Ctx.Provider} value=${ctx}><div class="scroll alone">${tab === 'settings' ? html`<${Settings} />` : html`<${Welcome} />`}</div>

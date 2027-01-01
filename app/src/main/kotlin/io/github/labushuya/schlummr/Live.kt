@@ -71,7 +71,7 @@ object Live {
         remember(context, SHOWN, shown)
         clearGiven(nm, live.optJSONArray("due") ?: JSONArray())
         schedule(context, live.optJSONArray("reminders") ?: JSONArray())
-        TodayWidget.update(context, live.optJSONObject("widget"))
+        Widgets.update(context)
     }
 
     /** Gemeldete Medikamente, die inzwischen gegeben sind, etwa vom anderen Handy aus. */
@@ -212,41 +212,79 @@ object Live {
 
     fun clearUpdated(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(NOTE_UPDATED)
 
-    /** Läuft beim Kind im Widget gerade ein Schlaf, seine Kennung. */
-    fun runningSleep(context: Context): String? {
+    /** Läuft beim Kind im Widget gerade ein Schlaf („sleep“) oder das Stillen („breast“), die Kennung. */
+    fun running(context: Context, kind: String): String? {
         val child = widgetChild(context) ?: return null
         val timers = current(context).optJSONArray("timers") ?: return null
-        for (i in 0 until timers.length()) {
-            val t = timers.getJSONObject(i)
-            if (t.optString("kind") == "sleep" && t.optString("child") == child) return t.getString("id")
-        }
-        return null
+        return timers.objects().find { it.optString("kind") == kind && it.optString("child") == child }?.getString("id")
     }
 
     fun widgetChild(context: Context): String? = current(context).optJSONObject("widget")?.optString("child")?.takeIf { it.isNotEmpty() }
 
     // ---- Zustand nach einem Tipp in Benachrichtigung oder Widget fortschreiben
 
-    /** Sofort sichtbar machen, was im Widget eingetragen wurde. Genau rechnet danach js/background.js */
+    /** Sofort sichtbar machen, was im Widget eingetragen wurde. Prognose und Summen rechnet gleich danach js/background.js */
     @Synchronized
     fun afterEntry(context: Context, rec: JSONObject) {
         val live = current(context)
         val widget = live.optJSONObject("widget") ?: return
+        val child = rec.getString("child")
         val start = rec.getLong("start")
-        val clock = SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(start))
-        if (rec.getString("type") == "sleep") {
-            val title = context.getString(R.string.sleeping, widget.optString("name"))
-            val timers = live.optJSONArray("timers") ?: JSONArray()
-            val child = rec.getString("child")
-            timers.put(JSONObject().put("kind", "sleep").put("id", rec.getString("id")).put("child", child).put("title", title).put("text", context.getString(R.string.since, clock)).put("base", start).put("running", true))
-            live.put("timers", timers)
-            live.put("reminders", without(live.optJSONArray("reminders"), "key", "sleep.$child"))
-            widget.put("title", title).put("asleep", true).put("base", start).put("text", "")
-            widget.put("note", context.getString(R.string.note_sleep, clock))
-        } else {
-            widget.put("note", context.getString(if (rec.getJSONObject("data").optBoolean("dirty")) R.string.note_dirty else R.string.note_wet, clock))
+        val timers = live.optJSONArray("timers") ?: JSONArray()
+        when (val type = rec.getString("type")) {
+            "sleep" -> {
+                timers.put(timer("sleep", rec, context.getString(R.string.sleeping, name(context, child)), context.getString(R.string.since, clock(start)), start))
+                live.put("reminders", without(live.optJSONArray("reminders"), "key", "sleep.$child"))
+                state(context, widget, start, true)
+            }
+            "breast" -> {
+                val side = Edits.openSide(rec)
+                timers.put(timer("breast", rec, context.getString(R.string.feeding, name(context, child)), sideName(context, side), start).put("side", side))
+                live.put("reminders", without(live.optJSONArray("reminders"), "key", "feed.$child"))
+                feeding(context, widget, rec, start)
+            }
+            else -> {
+                val key = if (type != "diaper") type else if (rec.getJSONObject("data").optBoolean("dirty")) "dirty" else "wet"
+                widget.put("times", (widget.optJSONObject("times") ?: JSONObject()).put(key, clock(start)))
+                widget.put("marks", (widget.optJSONArray("marks") ?: JSONArray()).put(JSONArray().put(start).put(key)))
+            }
         }
+        live.put("timers", timers)
         apply(context, live)
+    }
+
+    private fun clock(t: Long): String = SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(t))
+
+    private fun name(context: Context, child: String): String = Db.get(context).get(child)?.optString("name").orEmpty()
+
+    private fun sideName(context: Context, side: String?) = context.getString(if (side == "L") R.string.side_left else R.string.side_right)
+
+    private fun timer(kind: String, rec: JSONObject, title: String, text: String, base: Long): JSONObject = JSONObject()
+        .put("kind", kind).put("id", rec.getString("id")).put("child", rec.getString("child")).put("title", title).put("text", text).put("base", base).put("running", true)
+
+    /** Schläft oder wach seit `since`, vorerst ohne Prognose. */
+    private fun state(context: Context, widget: JSONObject, since: Long, asleep: Boolean) {
+        val who = widget.optString("who")
+        val title = when {
+            who.isEmpty() -> context.getString(if (asleep) R.string.w_sleeps else R.string.w_awake, clock(since))
+            else -> context.getString(if (asleep) R.string.w_sleeps_who else R.string.w_awake_who, who, clock(since))
+        }
+        val step = JSONObject().put("at", 0).put("title", title).put("top", context.getString(if (asleep) R.string.w_top_sleeps else R.string.w_top_awake))
+        val slept = widget.optJSONArray("slept") ?: JSONArray()
+        if (asleep) slept.put(JSONArray().put(since).put(0).put(0)) else slept.optJSONArray(slept.length() - 1)?.put(1, since)
+        widget.put("asleep", asleep).put("since", since).put("steps", JSONArray().put(step)).put("slept", slept).put("plan", JSONArray()).put("window", JSONObject.NULL)
+    }
+
+    /** Stilltimer im Widget. @param rec läuft, pausiert oder ist beendet */
+    private fun feeding(context: Context, widget: JSONObject, rec: JSONObject, now: Long) {
+        if (!Edits.isOpen(rec)) {
+            widget.put("feed", JSONObject.NULL).put("times", (widget.optJSONObject("times") ?: JSONObject()).put("breast", clock(rec.getLong("start"))))
+            return
+        }
+        val side = Edits.openSide(rec)
+        val title = context.getString(if (side == null) R.string.w_pause else if (side == "L") R.string.w_feeds_left else R.string.w_feeds_right)
+        widget.put("feed", JSONObject().put("id", rec.getString("id")).put("side", side ?: JSONObject.NULL).put("title", title)
+            .put("base", if (side == null) 0 else now - Edits.elapsed(rec, now)).put("held", if (side == null) Edits.elapsed(rec, now) else 0))
     }
 
     @Synchronized
@@ -254,7 +292,7 @@ object Live {
         val live = current(context)
         val child = rec.getString("child")
         val timers = live.optJSONArray("timers") ?: JSONArray()
-        val plan = (0 until timers.length()).map { timers.getJSONObject(it) }.find { it.optString("id") == rec.getString("id") }?.optJSONObject("afterWake")
+        val plan = timers.objects().find { it.optString("id") == rec.getString("id") }?.optJSONObject("afterWake")
         live.put("timers", without(timers, "id", rec.getString("id")))
         val reminders = without(without(live.optJSONArray("reminders"), "key", "sleep.$child"), "key", "long.$child")
         val end = rec.getLong("end")
@@ -269,8 +307,7 @@ object Live {
             }
         }
         live.put("reminders", reminders)
-        val widget = live.optJSONObject("widget")
-        if (widget?.optString("child") == child) widget.put("asleep", false).put("base", end).put("title", context.getString(R.string.widget_awake)).put("text", "")
+        live.optJSONObject("widget")?.takeIf { it.optString("child") == child }?.let { state(context, it, end, false) }
         apply(context, live)
     }
 
@@ -282,15 +319,11 @@ object Live {
             live.put("timers", without(live.optJSONArray("timers"), "id", id))
             live.put("reminders", without(live.optJSONArray("reminders"), "key", "long.${rec.optString("child")}"))
         } else {
-            val timers = live.optJSONArray("timers") ?: JSONArray()
-            for (i in 0 until timers.length()) {
-                val t = timers.getJSONObject(i)
-                if (t.optString("id") != id) continue
-                val side = Edits.openSide(rec)
-                t.put("running", side != null).put("base", if (side != null) now - Edits.elapsed(rec, now) else 0L)
-                t.put("text", context.getString(if (side == "L") R.string.side_left else R.string.side_right))
-            }
+            val side = Edits.openSide(rec)
+            live.optJSONArray("timers")?.objects()?.find { it.optString("id") == id }
+                ?.put("running", side != null)?.put("base", if (side != null) now - Edits.elapsed(rec, now) else 0L)?.put("text", sideName(context, side))
         }
+        live.optJSONObject("widget")?.takeIf { it.optString("child") == rec.optString("child") }?.let { feeding(context, it, rec, now) }
         apply(context, live)
     }
 

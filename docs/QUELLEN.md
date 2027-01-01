@@ -28,6 +28,7 @@ Die Tabellen stehen in `assets/web/js/rhythm.js` (`ANCHORS`, `NAPS`, `TOTAL`). Z
 - Hinweis auf Untersuchungen und Impfungen ab zwei Wochen vor dem Zeitraum. Impfhinweise bleiben ein bis acht Monate stehen, der RSV-Hinweis bis Ende März, danach steht dort „Nicht eingetragen“
 - Eine Gabe zählt ab zwei Stunden vor der geplanten Uhrzeit, bei mehreren am Tag höchstens ab einem Drittel des Abstands
 - Dauer eines Nickerchens, aus Tagschlaf geteilt durch Anzahl abgeleitet
+- Aufwachen in der Nacht: übliche Länge eines Schlafstücks aus 14 Tagen, getrennt für das erste am Abend und die folgenden, erst ab drei Nächten. Reicht es bis 45 Minuten vor den üblichen Morgen oder fehlen Einträge, gilt der Morgen. Der wird ab zwei Nächten gelernt
 - Erste Wachphase am Tag 10 % kürzer, letzte vor der Nacht 12 % länger (erst ab 12 Wochen)
 - Nach einem Nickerchen unter drei Vierteln eines Zyklus wird die nächste Wachphase 15 % kürzer angesetzt
 - Verlauf der Phasen innerhalb eines Zyklus und die Gezeitenkurve: Modell zur Veranschaulichung, keine Messung

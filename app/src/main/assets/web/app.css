@@ -333,6 +333,17 @@ p.center { text-align: center; }
 /* Nie stauchen: Passt nicht alles hin, wird gescrollt. */
 .sheet-body > *, .page > *, .pane > * { flex-shrink: 0; }
 
+/* Auswahl der Widgets: schmale Bilder neben dem Text, breite darüber */
+.widgets { display: flex; flex-direction: column; gap: 14px; }
+.widgets li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 14px; border-radius: 22px; background: var(--bg); }
+.widgets img { flex: 0 0 auto; width: 100%; height: auto; }
+.widgets .shot-sleep, .widgets .shot-ring { width: 38%; max-width: 180px; }
+.widgets div { flex: 1 1 50%; min-width: 0; }
+.widgets h3 { font-size: 1.125rem; }
+.widgets p { margin: 2px 0 4px; }
+.widgets small { color: var(--muted); }
+.widgets .secondary { flex: 1 0 100%; }
+
 .primary, .secondary { min-height: 58px; border-radius: 18px; background: var(--tone, var(--sleep)); color: var(--on-tone); font-weight: 660; font-size: 1.125rem; flex: none; padding: 0 20px; }
 .secondary { background: var(--raised); color: var(--ink); min-height: 52px; }
 .primary.slim { min-height: 46px; font-size: 1rem; display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; border-radius: 14px; }

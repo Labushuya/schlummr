@@ -310,7 +310,7 @@ export function Settings() {
     <${Group} title="Im Alltag" hint="Was die App von sich aus tut und wie sie aussieht">
       <${Row} icon="bell" title="Erinnerungen" now=${reminders} mark=${blocked} onClick=${open('remind')} />
       <${Row} icon="look" title="Aussehen" now=${look} onClick=${open('look')} />
-      ${native.canPinWidget() ? html`<${Row} icon="widget" title="Widget" now="Mit Tasten auf den Startbildschirm legen" more=${false} onClick=${native.pinWidget} />` : null}
+      ${native.isAndroid ? html`<${Row} icon="widget" title="Widgets" now="Vier für den Startbildschirm, mit Prognose und Tasten" onClick=${open('widgets')} />` : null}
     <//>
 
     <${Group} title="Eure Daten" hint="Liegen nur auf euren Geräten">

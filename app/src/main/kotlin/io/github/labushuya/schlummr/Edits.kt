@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Änderungen, die direkt aus einer Benachrichtigung kommen. Reine Funktionen auf JSON,
+ * Änderungen, die direkt aus einer Benachrichtigung oder einem Widget kommen. Reine Funktionen auf JSON,
  * damit sie sich ohne Gerät testen lassen. Gegenstück in der Oberfläche: js/store.js
  */
 object Edits {
@@ -19,7 +19,17 @@ object Edits {
     /** Neuer Eintrag aus dem Widget. Gegenstück: add() in js/store.js */
     fun create(id: String, child: String, type: String, now: Long, data: JSONObject, by: String): JSONObject = JSONObject()
         .put("id", id).put("kind", "event").put("child", child).put("type", type).put("start", now)
-        .put("end", if (type == "sleep") JSONObject.NULL else now).put("data", data).put("note", "").put("by", by).put("updatedAt", now)
+        .put("end", if (type == "sleep" || type == "breast") JSONObject.NULL else now).put("data", data).put("note", "").put("by", by).put("updatedAt", now)
+
+    /** Stillen beginnt auf dieser Seite. Gegenstück: startBreast() in js/store.js */
+    fun firstSide(side: String, now: Long): JSONObject =
+        JSONObject().put("segments", JSONArray().put(JSONObject().put("side", side).put("start", now).put("end", JSONObject.NULL)))
+
+    /** Zurück zum Stand davor. Ein neuer Eintrag wird gelöscht, damit auch das andere Handy davon erfährt. */
+    fun undo(rec: JSONObject, before: JSONObject?, now: Long): JSONObject {
+        val out = touched(rec, now)
+        return if (before == null) out.put("deleted", true) else JSONObject(before.toString()).put("updatedAt", out.getLong("updatedAt"))
+    }
 
     /** Läuft eine Seite, wechselt sie; in der Pause geht es auf der letzten Seite weiter. */
     fun switchSide(rec: JSONObject, now: Long): JSONObject {

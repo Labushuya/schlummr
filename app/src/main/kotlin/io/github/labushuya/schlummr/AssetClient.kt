@@ -38,6 +38,7 @@ open class AssetClient(private val context: Context) : WebViewClient() {
             "css" to "text/css",
             "txt" to "text/plain",
             "woff2" to "font/woff2",
+            "webp" to "image/webp",
             "svg" to "image/svg+xml",
         )
 

@@ -29,7 +29,9 @@ Nachts um drei mit einer Hand bedienbar: Ein Tipp hält den Moment fest, Details
 ## Technik
 
 - **Web-Oberfläche in einer dünnen Kotlin-Hülle:** vollständig automatisch testbar, dieselbe Logik läuft in der App, im Hintergrund und im Browser.
-- **Geschwister:** Timer und Erinnerungen gelten für alle Kinder (`js/live.js`), Benachrichtigungen und Alarme tragen das Kind im Namen. Das Widget zeigt das gewählte Kind und darunter die anderen.
+- **Geschwister:** Timer und Erinnerungen gelten für alle Kinder (`js/live.js`), Benachrichtigungen und Alarme tragen das Kind im Namen. Die Widgets zeigen das gewählte Kind, der Überblick auch die anderen.
+- **Widgets:** `js/widget.js` liefert fertige Texte samt dem, was später gilt (`steps`), `Widgets.kt` zeichnet nur. So stimmt die Anzeige stundenlang ohne neuen Lauf. Jedes Widget liegt in bis zu 14 Fassungen bereit, Android zeigt die größte, die passt. Kreis und Band malt `WidgetArt.kt` als Bild.
+- **Tasten im Widget** schreiben sofort in die Datenbank und die Anzeige, danach rechnet `js/background.js` die Prognose neu. „Zurück“ stellt den Stand davor wieder her (`WidgetTaps.kt`).
 - **Kein Dauerdienst:** Timer sind Startzeitpunkte in der Datenbank, die Benachrichtigung zählt selbst.
 - **Hintergrund:** Etwa alle 15 Minuten fragt die App den Server nach Neuem. Nur dann läuft `js/background.js` in einer unsichtbaren WebView. Es schreibt immer nur einer, Oberfläche oder Hintergrund.
 - **Updates:** Höchstens einmal am Tag wird `releases/latest` abgefragt. Vor der Installation prüft die App Herkunft, SHA-256, Paketname, Version und Signatur.

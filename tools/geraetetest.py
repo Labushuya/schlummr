@@ -357,12 +357,59 @@ until("Der Schlaf vom anderen Handy fehlt", lambda: "Mila schläft" in notes(), 
 shot("schlaf-vom-anderen-handy")
 
 step("Widget-Tasten tragen ein und gleichen ab, ohne die App zu öffnen")
-sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_SLEEP")
+sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_WAKE")
 until("Schlaf läuft weiter", lambda: "Mila schläft" not in notes(), 30)
 until("Ende kommt nicht am Server an", lambda: any(x["id"] == "f" * 24 and x.get("end") for x in peer()), 90)
 before = sum(x.get("type") == "diaper" for x in peer())
 sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_DIRTY")
 until("Windel kommt nicht am Server an", lambda: sum(x.get("type") == "diaper" for x in peer()) == before + 1, 90)
+
+
+def press(what):
+    """Drückt im Überblick-Widget die Taste mit dieser Ansage, siehe WidgetGallery.kt"""
+    sh("logcat -c")
+    sh(f"am start -W -n {PKG}/.WidgetGallery --es klick '{what}'")
+    until(f"Taste „{what}“ nicht gedrückt", lambda: "GEDRÜCKT" in sh("logcat -d -s schlummr-widgets"), 15)
+
+
+def mine(kind):
+    return [x for x in peer() if x.get("type") == kind and x.get("child") == kid and not x.get("deleted")]
+
+
+step("Widget: Flasche mit Menge, Stillen mit Seitenwechsel, Zurücknehmen")
+press("Flasche eintragen")
+press("10 ml mehr")
+press("10 ml mehr")
+press("Flasche eintragen")
+until("Flasche kommt nicht am Server an", lambda: len(mine("bottle")) == 1, 90)
+assert mine("bottle")[0]["data"]["ml"] % 10 == 0 and mine("bottle")[0]["data"]["ml"] >= 110, mine("bottle")
+press("Stillen starten")
+press("Links")
+until("Stilltimer fehlt", lambda: "Mila trinkt" in notes(), 20)
+time.sleep(13)  # so lange zeigt die Taste „Zurück“
+press("Seite wechseln")
+press("Stillen beenden")
+until("Stilltimer läuft weiter", lambda: "Mila trinkt" not in notes(), 20)
+until("Stillen kommt nicht am Server an", lambda: any([s["side"] for s in x["data"]["segments"]] == ["L", "R"] and x["end"] for x in mine("breast")), 90)
+count_wet = len(mine("diaper"))
+press("Windel klein eintragen")
+until("Windel kommt nicht am Server an", lambda: len(mine("diaper")) == count_wet + 1, 60)
+press("Windel groß eintragen")
+time.sleep(2)
+press("Letzten Eintrag rückgängig machen")
+until("Zurückgenommene Windel bleibt stehen", lambda: len(mine("diaper")) == count_wet + 1 and any(x.get("type") == "diaper" and x.get("deleted") for x in peer()), 90)
+
+step("Widgets in allen Größen, hell und dunkel, auch mit großer Schrift")
+states = subprocess.run(["node", "web-tests/widgets.mjs"], capture_output=True, check=True, env={**os.environ, "TZ": "Europe/Berlin"}).stdout
+(SHOTS / "widgets.json").write_bytes(states)
+adb("push", str(SHOTS / "widgets.json"), "/data/local/tmp/widgets.json")
+sh(f"mkdir -p /data/data/{PKG}/files && cp /data/local/tmp/widgets.json /data/data/{PKG}/files/widgets.json && chmod 644 /data/data/{PKG}/files/widgets.json && chown $(stat -c %u:%g /data/data/{PKG}) /data/data/{PKG}/files /data/data/{PKG}/files/widgets.json && restorecon -R /data/data/{PKG}/files")
+sh("logcat -c")
+sh(f"am start -W -n {PKG}/.WidgetGallery")
+until("Die Widgets werden nicht fertig gezeichnet", lambda: "FERTIG" in sh("logcat -d -s schlummr-widgets"), 240)
+faults = re.findall(r"FEHLER (.*)", sh("logcat -d -s schlummr-widgets"))
+adb("pull", f"/data/data/{PKG}/files/widgets", str(SHOTS), check=False)
+assert not faults, "\n".join(faults[:40])
 
 step("Geschwister: Timer erscheint, auch wenn gerade das andere Kind gewählt ist")
 until("App läuft noch", ended, 25)
@@ -441,17 +488,30 @@ assert not reused, f"{len(reused)} Anfragen auf einer schon beendeten Verbindung
 tap("^Heute$")
 find("wach seit")
 
-step("Widget auf dem Startbildschirm")
+step("Alle Widgets auf den Startbildschirm legen")
 launch()
-find("Windel groß")
+find("Windel groß|Windel klein")
 tap("^Einstellungen")
-tap("^Widget")
-tap("(?i)^(add to home screen|add automatically|automatically add|hinzufügen|add)$", 40)
-until("Widget fehlt", lambda: re.search(r"(?s)Widgets:.*TodayWidget", sh("dumpsys appwidget")), 30)
+tap("^Widgets")
+for name, provider in {"Schlaf": "SleepWidget", "Überblick": "TodayWidget", "Tageskreis": "RingWidget", "Eintragen": "QuickWidget"}.items():
+    for _ in range(4):
+        if any(label(n) == f"{name} hinzufügen" for n in nodes()):
+            break
+        sh("input swipe 500 1700 500 1000 300")
+        time.sleep(1)
+    tap(f"^{name} hinzufügen$")
+    shot(f"widget-dialog-{provider}")
+    tap("(?i)^(add to home screen|add automatically|automatically add|add)$", 40)
+    until(f"Widget {name} fehlt", lambda: re.search(rf"(?s)Widgets:.*{provider}", sh("dumpsys appwidget")), 30)
+sh("input keyevent 4")
 sh("input keyevent 3")
 time.sleep(4)
-shot("widget")
-assert not re.search(r"AppWidgetHostView.*(Error|rror inflating)", adb("logcat", "-d", timeout=60)), "Das Widget lässt sich nicht zeichnen"
+shot("widgets")
+sh("input swipe 900 1000 100 1000 200")
+time.sleep(2)
+shot("widgets-seite-2")
+wrong = re.findall(r".*(?:AppWidgetHostView.*rror|rror inflating|RemoteViews.*(?:xception|exceeds)).*", adb("logcat", "-d", timeout=60))
+assert not wrong, f"Ein Widget lässt sich nicht zeichnen: {wrong[:5]}"
 
 step("Automatische Sicherung in einen eigenen Ordner")
 sh("mkdir -p /sdcard/Documents")

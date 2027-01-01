@@ -7,17 +7,41 @@ import android.content.Intent
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
+import java.util.Locale
 
-/** Tasten in den laufenden Benachrichtigungen und im Widget. */
+/** Tasten in den laufenden Benachrichtigungen und in den Widgets. */
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            WIDGET_SLEEP -> Live.runningSleep(context)?.let { change(context, STOP_SLEEP, it) } ?: enter(context, "sleep", JSONObject())
-            WIDGET_WET -> enter(context, "diaper", JSONObject().put("wet", true).put("dirty", false))
-            WIDGET_DIRTY -> enter(context, "diaper", JSONObject().put("wet", false).put("dirty", true))
-            GIVEN -> given(context, intent)
-            else -> change(context, intent.action ?: return, intent.getStringExtra("id") ?: return)
+        val action = intent.action ?: return
+        when {
+            action.startsWith(WIDGET) -> tapped(context, action.removePrefix(WIDGET))
+            action == GIVEN -> given(context, intent)
+            else -> change(context, action, intent.getStringExtra("id") ?: return)
         }
+    }
+
+    /** Tasten der Widgets, siehe Widgets.kt. Jede trägt sofort ein, ohne die App zu öffnen. */
+    private fun tapped(context: Context, command: String) {
+        val sleep = Live.running(context, "sleep")
+        val feed = Live.running(context, "breast")
+        when (command) {
+            "SLEEP" -> if (sleep == null) enter(context, "sleep", JSONObject(), "sleep")
+            "WAKE" -> if (sleep != null) change(context, STOP_SLEEP, sleep, "sleep")
+            "WET" -> enter(context, "diaper", JSONObject().put("wet", true).put("dirty", false), "wet")
+            "DIRTY" -> enter(context, "diaper", JSONObject().put("wet", false).put("dirty", true), "dirty")
+            "LEFT", "RIGHT" -> if (feed == null) enter(context, "breast", Edits.firstSide(if (command == "LEFT") "L" else "R", System.currentTimeMillis()), "breast")
+            "SWAP" -> if (feed != null) change(context, SWITCH_SIDE, feed)
+            "DONE" -> if (feed != null) change(context, FINISH_FEED, feed, "breast")
+            "SAVE" -> WidgetTaps.panel(context, System.currentTimeMillis())?.let { enter(context, "bottle", JSONObject().put("ml", it.optInt("ml")).put("what", it.optString("what")), "bottle") }
+            "TASTE", "SOME", "LOTS" -> enter(context, "solid", JSONObject().put("food", "").put("amount", command.lowercase(Locale.ROOT)), "solid")
+            "UNDO" -> WidgetTaps.undo(context)
+            // Ab hier nur die Anzeige
+            "BREAST", "BOTTLE", "SOLID" -> WidgetTaps.open(context, command.lowercase(Locale.ROOT))
+            "LESS" -> WidgetTaps.step(context, -10)
+            "MORE" -> WidgetTaps.step(context, 10)
+            "CLOSE" -> WidgetTaps.close(context)
+        }
+        Widgets.update(context)
     }
 
     /** „Gegeben“ in der Erinnerung an ein Medikament. */
@@ -27,30 +51,30 @@ class ActionReceiver : BroadcastReceiver() {
         val entry = runCatching { JSONObject(intent.getStringExtra("entry").orEmpty()) }.getOrNull() ?: return
         // Doppelt getippt oder inzwischen vom anderen Handy eingetragen
         if (!Live.afterGiven(context, tag)) return
-        enter(context, "med", entry, child)
+        enter(context, "med", entry, null, child)
     }
 
-    /** Neuer Eintrag aus dem Widget oder einer Erinnerung. */
-    private fun enter(context: Context, type: String, data: JSONObject, child: String? = Live.widgetChild(context)) {
-        if (child == null) return
-        val now = System.currentTimeMillis()
-        // Doppelt getippt, weil das Widget nicht sofort reagiert hat
-        if (type != "med") {
-            if (now - lastEntry in 0..1500) return
-            lastEntry = now
-        }
+    /** Neuer Eintrag aus dem Widget oder einer Erinnerung. @param key Taste im Widget, die ihn wieder zurücknimmt */
+    private fun enter(context: Context, type: String, data: JSONObject, key: String?, child: String? = Live.widgetChild(context)) {
+        if (child == null || (key != null && WidgetTaps.twice(context, key))) return
         val db = Db.get(context)
         val id = ByteArray(12).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-        val rec = Edits.create(id, child, type, now, data, db.text("deviceId"))
+        val rec = Edits.create(id, child, type, System.currentTimeMillis(), data, db.text("deviceId"))
         val list = JSONArray().put(rec)
         db.markDirty(id, null)
         db.put(list)
-        if (type != "med") Live.afterEntry(context, rec)
+        if (key != null) {
+            WidgetTaps.close(context)
+            WidgetTaps.remember(context, key, rec, null, Live.current(context))
+            Live.afterEntry(context, rec)
+        }
         MainActivity.notifyRecords(list)
         Background.now(context)
     }
 
-    private fun change(context: Context, action: String, id: String) {
+    /** @param key wie bei enter() */
+    private fun change(context: Context, action: String, id: String, key: String? = null) {
+        if (key != null && WidgetTaps.twice(context, key)) return
         val db = Db.get(context)
         val rec = db.get(id)
         if (rec == null || !Edits.isOpen(rec)) {
@@ -67,17 +91,15 @@ class ActionReceiver : BroadcastReceiver() {
         val list = JSONArray().put(changed)
         db.markDirty(id, rec)
         db.put(list)
+        if (key != null) WidgetTaps.remember(context, key, changed, rec, Live.current(context))
         if (action == STOP_SLEEP) Live.afterSleepStopped(context, changed) else Live.afterFeedChanged(context, changed, now)
         MainActivity.notifyRecords(list)
         Background.now(context)
     }
 
     companion object {
-        @Volatile
-        private var lastEntry = 0L
-        const val WIDGET_SLEEP = "io.github.labushuya.schlummr.WIDGET_SLEEP"
-        const val WIDGET_WET = "io.github.labushuya.schlummr.WIDGET_WET"
-        const val WIDGET_DIRTY = "io.github.labushuya.schlummr.WIDGET_DIRTY"
+        /** Davor, dahinter der Befehl aus tapped() */
+        const val WIDGET = "io.github.labushuya.schlummr.WIDGET_"
         const val STOP_SLEEP = "io.github.labushuya.schlummr.STOP_SLEEP"
         const val SWITCH_SIDE = "io.github.labushuya.schlummr.SWITCH_SIDE"
         const val FINISH_FEED = "io.github.labushuya.schlummr.FINISH_FEED"

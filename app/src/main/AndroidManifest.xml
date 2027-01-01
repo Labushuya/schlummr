@@ -50,11 +50,29 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
-        <receiver android:name=".TodayWidget" android:exported="false" android:label="@string/widget_name">
+        <receiver android:name=".TodayWidget" android:exported="false" android:label="@string/w_today_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/today_widget" />
+        </receiver>
+        <receiver android:name=".SleepWidget" android:exported="false" android:label="@string/w_sleep_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/sleep_widget" />
+        </receiver>
+        <receiver android:name=".RingWidget" android:exported="false" android:label="@string/w_ring_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/ring_widget" />
+        </receiver>
+        <receiver android:name=".QuickWidget" android:exported="false" android:label="@string/w_quick_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/quick_widget" />
         </receiver>
     </application>
 </manifest>

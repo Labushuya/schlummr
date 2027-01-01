@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -172,13 +173,16 @@ class Bridge(private val activity: MainActivity) : DataBridge(activity.applicati
     @JavascriptInterface
     fun openBatterySettings() = start(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
 
-    // ---- Widget
+    // ---- Widgets
     @JavascriptInterface
     fun canPinWidget(): Boolean = activity.getSystemService(AppWidgetManager::class.java)?.isRequestPinAppWidgetSupported == true
 
+    /** @param which Name aus Widgets.Kind */
     @JavascriptInterface
-    fun pinWidget() = activity.runOnUiThread {
-        activity.getSystemService(AppWidgetManager::class.java)?.requestPinAppWidget(ComponentName(activity, TodayWidget::class.java), null, null)
+    fun pinWidget(which: String) = activity.runOnUiThread {
+        val kind = Widgets.kind(which) ?: return@runOnUiThread
+        val preview = Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, Widgets.preview(app, kind)) }
+        activity.getSystemService(AppWidgetManager::class.java)?.requestPinAppWidget(ComponentName(activity, kind.provider), preview, null)
     }
 
     // ---- Hintergrund und automatische Sicherung
