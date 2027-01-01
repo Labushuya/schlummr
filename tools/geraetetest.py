@@ -88,6 +88,23 @@ def tap(pattern, wait=25):
     time.sleep(1.2)
 
 
+def scroll_to(text):
+    """Schiebt ein langes Blatt weiter, bis das Element frei in der Mitte liegt, und tippt es an."""
+    seen = []
+    for _ in range(12):
+        seen = [list(map(int, re.findall(r"-?\d+", n.get("bounds")))) for n in nodes() if label(n) == text]
+        for a, b, c, d in seen:
+            if d - b > 60 and 600 < (b + d) // 2 < 1900:
+                sh(f"input tap {(a + c) // 2} {(b + d) // 2}")
+                time.sleep(1.2)
+                return
+        # Langsam ziehen, damit das Blatt nicht weiterrollt
+        sh("input swipe 540 1500 540 1000 900")
+        time.sleep(1)
+    shot("nicht-erreicht")
+    raise AssertionError(f"„{text}“ nicht erreicht: {seen}")
+
+
 def until(what, fn, wait=30):
     end = time.time() + wait
     while time.time() < end:
@@ -494,12 +511,8 @@ find("Windel groß|Windel klein")
 tap("^Einstellungen")
 tap("^Widgets")
 for name, provider in {"Schlaf": "SleepWidget", "Überblick": "TodayWidget", "Tageskreis": "RingWidget", "Eintragen": "QuickWidget"}.items():
-    for _ in range(4):
-        if any(label(n) == f"{name} hinzufügen" for n in nodes()):
-            break
-        sh("input swipe 500 1700 500 1000 300")
-        time.sleep(1)
-    tap(f"^{name} hinzufügen$")
+    print("  ", name, flush=True)
+    scroll_to(f"{name} hinzufügen")
     shot(f"widget-dialog-{provider}")
     tap("(?i)^(add to home screen|add automatically|automatically add|add)$", 40)
     until(f"Widget {name} fehlt", lambda: re.search(rf"(?s)Widgets:.*{provider}", sh("dumpsys appwidget")), 30)
