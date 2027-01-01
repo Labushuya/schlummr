@@ -19,7 +19,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.TimeZone
-import kotlin.concurrent.thread
 
 /**
  * Zeichnet jedes Widget in vielen Größen, Zuständen und Schriftgrößen und sucht abgeschnittene Texte und zu kleine Tasten.
@@ -36,8 +35,8 @@ class WidgetGallery : Activity() {
         TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
         val cases = JSONArray(File(filesDir, "widgets.json").readText()).objects()
         val out = File(filesDir, "widgets").apply { deleteRecursively(); mkdirs() }
-        // Auf dem Hauptthread: RemoteViews erzeugen echte Ansichten
-        window.decorView.post {
+        // RemoteViews erzeugen echte Ansichten, das geht nur auf dem Hauptthread. Bild für Bild, damit Android die App nicht für hängend hält.
+        val work = iterator {
             for (kind in Widgets.Kind.entries) {
                 for (scale in listOf(1f, 1.3f)) for (night in listOf(true, false)) sheet(kind, cases, night, scale, File(out, "${kind.key}-${if (night) "dunkel" else "hell"}-${(scale * 100).toInt()}.webp"))
                 val sample = cases.find { it.optString("preview").split(' ').contains(kind.key) } ?: cases[0]
@@ -45,14 +44,23 @@ class WidgetGallery : Activity() {
                     val (w, h) = PREVIEW.getValue(kind)
                     val b = picture(kind, sample, night, 1f, w, h, 3f)
                     File(out, "vorschau-${kind.key}-${if (night) "dunkel" else "hell"}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    yield(Unit)
                 }
             }
-            thread {
+        }
+        val next = object : Runnable {
+            override fun run() {
+                if (work.hasNext()) {
+                    work.next()
+                    window.decorView.post(this)
+                    return
+                }
                 for (f in faults.distinct()) Log.w(TAG, "FEHLER $f")
                 Log.i(TAG, "FERTIG ${faults.distinct().size} Fehler")
-                runOnUiThread { finish() }
+                finish()
             }
         }
+        window.decorView.post(next)
     }
 
     private fun press(what: String) {
@@ -108,7 +116,7 @@ class WidgetGallery : Activity() {
     }
 
     /** Ein Bogen mit allen Größen in jedem Zustand. */
-    private fun sheet(kind: Widgets.Kind, cases: List<JSONObject>, night: Boolean, scale: Float, file: File) {
+    private suspend fun SequenceScope<Unit>.sheet(kind: Widgets.Kind, cases: List<JSONObject>, night: Boolean, scale: Float, file: File) {
         val d = 1.5f
         val gap = 12
         val sizes = SIZES.getValue(kind)
@@ -120,6 +128,7 @@ class WidgetGallery : Activity() {
             var x = gap * d
             for ((w, h) in sizes) {
                 c.drawBitmap(picture(kind, case, night, scale, w, h, d), x, y, Paint(Paint.FILTER_BITMAP_FLAG))
+                yield(Unit)
                 x += (w + gap) * d
             }
             y += (sizes.maxOf { it.second } + gap) * d
