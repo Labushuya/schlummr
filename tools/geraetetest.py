@@ -423,6 +423,7 @@ until("Flasche ohne Auswahl fehlt", lambda: len(mine("bottle")) == bottles + 1, 
 assert mine("bottle")[-1]["data"]["ml"] == mine("bottle")[0]["data"]["ml"], "nicht die übliche Menge"
 sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_BREASTNOW")
 until("Stillen ohne Auswahl fehlt", lambda: "Mila trinkt" in notes(), 30)
+time.sleep(2)  # schneller zählt als doppelt getippt
 press("Stillen beenden")
 until("Stilltimer läuft weiter", lambda: "Mila trinkt" not in notes(), 20)
 
