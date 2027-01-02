@@ -702,18 +702,22 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
         ) + listOf(
             Block(1, 13f, 17f * fs, 20f * fs, 3f) {
                 titled = true
-                line(it, listOf(face.title.removePrefix("${face.text("who")} ").replaceFirstChar { c -> c.uppercase() }, face.tail), 15f, Ink.SOFT, Align.CENTER)
+                line(it, listOf(face.title.removePrefix("${face.text("who")} ").replaceFirstChar { c -> c.uppercase() }, face.tail.ifEmpty { face.lines.last() }), 15f, Ink.SOFT, Align.CENTER)
             },
+        ).filter { small } + listOf(
             Block(2, 13f, 17f * fs, 20f * fs, 1f) { line(it, face.lines, 15f, if (face.hot) Ink.HOT else Ink.SOFT, Align.CENTER) },
-        ).filter { small } + (0 until lines).map { i -> Block(3 + i, 44f, 62f, 86f, if (i == 0) 7f else 4f) { rows += it } } +
+        ).filter { small && (face.base > 0 || all.w >= 110) } + (0 until lines).map { i -> Block(3 + i, 44f, 62f, 86f, if (i == 0) 7f else 4f) { rows += it } } +
             listOf(Block(7, 15f, 18f * fs, 21f * fs, 6f) { facts(Box(it.x + 6, it.y, it.w - 12, it.h)) }).filter { all.w >= 130 && face.list("facts").isNotEmpty() } +
             rows(8, face.list("recent").filter { !it.has("head") }, 10, edge = 6f).filter { all.w >= 52 })
         dial(art, !titled)
         buttons(rows, cols, cols * rows.size)
     }
 
-    /** Kreis mit Uhr in der Mitte. Ab mittlerer Größe steht dort auch, was ist und was kommt. */
-    /** @param captions auch ein kleiner Kreis sagt in der Mitte, was die Uhr misst */
+    /**
+     * Kreis mit Uhr in der Mitte. Ab mittlerer Größe steht dort auch, was ist und was kommt.
+     *
+     * @param captions auch ein kleiner Kreis sagt in der Mitte, was die Uhr misst
+     */
     private fun dial(b: Box, captions: Boolean) {
         put(b, Part.Ring(b.w >= 180))
         // Freier Platz innerhalb des Rings, oben und unten schmaler
