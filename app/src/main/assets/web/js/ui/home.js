@@ -1,6 +1,7 @@
 import { html } from '../../vendor/preact-htm.js';
 import { DAY, HOUR, MIN, clock, duration, startOfDay, stopwatch } from '../time.js';
 import { ageLabel, ageOf, dayStats, planDay, sideTotals, wakeForecast } from '../rhythm.js';
+import { foodName } from '../food.js';
 import { SIDE } from '../labels.js';
 import { STILL, longTimer, short } from '../live.js';
 import { haptic } from '../native.js';
@@ -71,7 +72,7 @@ export function QuickBar() {
   const items = [
     { tone: 'breast', label: 'Stillen', sub: feed ? 'läuft' : ago(last((e) => e.type === 'breast')), run: () => openSheet({ kind: 'breast' }), on: !!feed },
     { tone: 'bottle', label: 'Flasche', sub: ago(last((e) => e.type === 'bottle')), run: () => openSheet({ kind: 'bottle' }) },
-    { tone: 'solid', label: 'Brei', sub: ago(last((e) => e.type === 'solid')), run: () => openSheet({ kind: 'solid' }) },
+    { tone: 'solid', label: store.child ? foodName(store.child, now) : 'Brei', sub: ago(last((e) => e.type === 'solid')), run: () => openSheet({ kind: 'solid' }) },
     { tone: 'wet', label: 'Klein', sub: ago(last((e) => e.type === 'diaper' && e.data.wet)), run: diaper(true, false) },
     { tone: 'dirty', label: 'Groß', sub: ago(last((e) => e.type === 'diaper' && e.data.dirty)), run: diaper(false, true) },
   ];
@@ -168,7 +169,7 @@ function DayList() {
   let n = s.naps + plan.filter((p) => p.kind === 'nap').length;
   return html`<section class="day">
     <div class="head-row"><h2>Heute</h2><button class="link" onClick=${() => openSheet({ kind: 'pick' })}><${Icon} name="plus" size=${18} />Nachtragen</button></div>
-    <p class="sum">${!list.length ? 'Heute ist noch nichts eingetragen.' : html`${duration(s.sleepDay + s.sleepNight)} geschlafen, ${s.feeds}-\u2060mal getrunken, ${s.wet}-\u2060mal klein, ${s.dirty}-\u2060mal groß`}</p>
+    <p class="sum">${!list.length ? 'Heute ist noch nichts eingetragen.' : html`${duration(s.sleepDay + s.sleepNight)} geschlafen, ${s.feeds || !s.solids ? `${s.feeds}-\u2060mal getrunken, ` : ''}${s.solids ? `${s.solids}-\u2060mal gegessen, ` : ''}${s.wet}-\u2060mal klein, ${s.dirty}-\u2060mal groß`}</p>
     <ul class="events line">
       ${plan.map((p) => html`<li class="future"><div class="event"><${Badge} tone="sleep" outline=${true} />
         <span class="event-main"><span class="event-text"><span>${p.kind === 'night' ? 'Nachtschlaf' : `${n--}. Nickerchen`}</span><small>${p.to ? `etwa ${duration(p.to - p.from)}` : 'vermutlich'}</small></span><span class="event-when">etwa ${clock(p.from)}</span></span></div></li>`)}

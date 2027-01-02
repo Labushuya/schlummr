@@ -539,6 +539,47 @@ shot("widgets-seite-2")
 wrong = re.findall(r".*(?:AppWidgetHostView.*rror|rror inflating|RemoteViews.*(?:xception|exceeds)).*", adb("logcat", "-d", timeout=60))
 assert not wrong, f"Ein Widget lässt sich nicht zeichnen: {wrong[:5]}"
 
+
+def clock():
+    return sh("date '+%m-%d %H:%M:%S.000'").strip()
+
+
+def drawn(what, since):
+    """Zeigen alle 13 hingelegten Widgets das seit dieser Zeit? Laufende Uhren halten uiautomator ab, daher über das Protokoll."""
+    lines = re.findall(r"GEZEICHNET (\d+) (.*)", sh(f"logcat -s schlummr-widgets -t '{since}'"))
+    return bool(lines) and lines[-1][0] == "13" and what in lines[-1][1]
+
+
+step("Hingelegte Widgets: Das Auge zeigt, was gerade ist")
+since = clock()
+sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_SLEEP")
+until("Auge bleibt offen, obwohl das Kind schläft", lambda: drawn("Auge zu", since), 30)
+time.sleep(13)  # so lange nimmt ein zweiter Tipp den ersten zurück
+shot("widgets-schlaeft")
+since = clock()
+sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_WAKE")
+until("Auge bleibt zu, obwohl das Kind wach ist", lambda: drawn("Auge offen", since), 30)
+time.sleep(13)
+shot("widgets-wach")
+
+step("Größeres Kind: Aus Brei wird in den hingelegten Widgets Essen, mit Mahlzeit")
+launch()
+tap("^Heute$")
+since = clock()
+tap("^Ben")
+find("^Essen")
+until("Widgets sagen noch Brei", lambda: drawn("Essen Essen", since), 60)
+shot("essen")
+sh("input keyevent 3")
+sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_SOLIDNOW")
+until("Mahlzeit kommt nicht am Server an", lambda: any(x.get("type") == "solid" and x.get("child") == "b" * 24 and x["data"].get("meal") in ("breakfast", "lunch", "dinner", "snack") for x in peer()), 90)
+launch()
+since = clock()
+tap("^Mila")
+find("^Brei")
+until("Widgets sagen noch Essen", lambda: drawn("Essen Brei", since), 60)
+tap("^Einstellungen")
+
 step("Automatische Sicherung in einen eigenen Ordner")
 sh("mkdir -p /sdcard/Documents")
 launch()
@@ -578,12 +619,14 @@ time.sleep(1)
 shot("version")
 sh(f"am force-stop {PKG}")
 launch()
+since = clock()
 tap("^Aktualisieren$")
 time.sleep(6)
 shot("update-rueckfrage")
 if "versionName=0.9.0" not in sh(f"dumpsys package {PKG}"):
     tap("(?i)^(update|install|aktualisieren|installieren)$", 40)
 until("Update nicht installiert", lambda: "versionName=0.9.0" in sh(f"dumpsys package {PKG}"), 90)
+until("Hingelegte Widgets sind nach dem Update nicht neu gezeichnet", lambda: drawn("0.9.0 Auge offen", since), 40)
 until("Hinweis nach dem Update fehlt", lambda: "0.9.0 ist installiert" in notes(), 40)
 sh("cmd statusbar expand-notifications")
 time.sleep(2)

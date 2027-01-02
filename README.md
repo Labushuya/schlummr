@@ -14,7 +14,7 @@
 ## Funktionen
 
 - **Der Tag als Kreis:** im Ring der Schlaf, außen Trinken und Windeln, in der Mitte die aktuelle Wach- oder Schlafzeit
-- **Schnell eintragen und korrigieren:** Schlaf, Stillen, Flasche, Brei, Abpumpen und Windeln mit ein bis zwei Tipps
+- **Schnell eintragen und korrigieren:** Schlaf, Stillen, Flasche, Brei oder Mahlzeiten, Abpumpen und Windeln mit ein bis zwei Tipps
 - **Schlafprognose nach Wochenalter:** Richtwerte bis drei Jahre, angepasst an die letzten 14 Tage
 - **Gesundheit:** Medikamente mit Erinnerung, Temperatur, U-Untersuchungen und Impfungen, dazu ein Bericht für die Praxis als PDF
 - **Widgets:** sieben Stück vom Schlafstand bis zur Woche, dazu eines je Taste. Alle passen sich jeder Größe an, Tasten tragen ohne Umweg ein

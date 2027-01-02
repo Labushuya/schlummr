@@ -32,6 +32,15 @@ class EditsTest {
     }
 
     @Test
+    fun `Brei ohne Mahlzeit, Essen mit der, die gerade dran ist`() {
+        val brei = Edits.solid("some", JSONArray(), 5)
+        assertEquals(listOf("", "some", false), listOf(brei.getString("food"), brei.getString("amount"), brei.has("meal")))
+        assertFalse(Edits.solid("some", null, 5).has("meal"))
+        val meals = JSONArray().put(JSONArray().put(0).put("snack").put("Snack")).put(JSONArray().put(100).put("dinner").put("Abend"))
+        assertEquals(listOf("snack", "snack", "dinner"), listOf(5L, 99L, 100L).map { Edits.solid("lots", meals, it).getString("meal") })
+    }
+
+    @Test
     fun `Springt die Uhr zurueck, bleibt das Ende gueltig`() {
         val out = Edits.stopSleep(sleep(10 * min), 5 * min)
         assertEquals(10 * min, out.getLong("end"))

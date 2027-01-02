@@ -21,11 +21,11 @@ const STATUS = 32;
 const SCREENS = process.env.SCHNELL ? [[356, 800, 1]] : [[320, 640, 1], [356, 800, 1], [356, 800, 1.3], [356, 800, 1.6], [412, 915, 1.15], [760, 830, 1], [760, 830, 1.3]];
 
 /** Handy mit nachgebildeter Android-Hülle: alle Hinweise an, Name und Notizen lang. */
-async function phone([w, h, zoom], { data = true, state = 'awake', at = NOW, kv = {}, more = [], update = true, sync = 'ok' } = {}) {
+async function phone([w, h, zoom], { data = true, birth = '2026-10-08', state = 'awake', at = NOW, kv = {}, more = [], update = true, sync = 'ok' } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale: 'de-DE', timezoneId: 'Europe/Berlin', hasTouch: true, reducedMotion: 'reduce' });
   const p = await ctx.newPage();
   await p.clock.install({ time: at });
-  const recs = data ? [...seed(at, '2026-10-08', { state }), ...more] : [];
+  const recs = data ? [...seed(at, birth, { state }), ...more] : [];
   await p.addInitScript(([list, conf, up, mode, nav, status, zoom]) => {
     const s = (globalThis.__fake = { recs: new Map(list.map((r) => [r.id, r])) });
     const later = (f) => setTimeout(f, 0);
@@ -239,6 +239,17 @@ for (const screen of SCREENS) {
     }
     await close(p);
   }
+  await p.close();
+  // Größeres Kind mit richtigen Mahlzeiten
+  p = await phone(screen, { birth: '2025-05-15', more: [ev('e1', 'solid', 3 * 36e5, { meal: 'lunch', food: 'Nudeln mit Tomatensoße, Erbsen und etwas geriebenem Käse', amount: 'lots' }, { note }), ev('e2', 'solid', 8 * 36e5, { meal: 'breakfast', food: 'Brot', amount: 'some' }), ev('e3', 'solid', DAY, { meal: 'snack', food: '', amount: 'taste' })] });
+  await check(p, screen, 'Heute, größeres Kind');
+  await p.locator('.quick button').nth(2).click();
+  await check(p, screen, 'Blatt Essen');
+  await close(p);
+  await p.locator('.day .event', { hasText: 'Mittagessen' }).click();
+  await check(p, screen, 'Essen ändern');
+  await close(p);
+  for (const t of ['Verlauf', 'Auswertung']) { await p.locator('.tabs').getByText(t).click(); await check(p, screen, `${t}, größeres Kind`); }
   await p.close();
   const long = { error: 'Server weg', old: 'alter Server und falsche Uhr', tired: 'Server braucht Pflege', foreign: 'fremdes WLAN', 401: 'ausgesperrt' };
   for (const mode of ['error', 'old', 'tired', 'foreign', '401']) {

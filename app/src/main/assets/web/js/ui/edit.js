@@ -1,6 +1,7 @@
 import { html, useState } from '../../vendor/preact-htm.js';
 import { HOUR, MIN, clock, duration } from '../time.js';
 import { ageOf, sideTotals } from '../rhythm.js';
+import { MEAL, eatsMeals, foodName, mealAt } from '../food.js';
 import { AMOUNT, BOTTLE, PUMP, STOOL, TEXTURE, TYPE, stoolHint } from '../labels.js';
 import { SITE, degrees, doseWarning, tempHint } from '../health.js';
 import { Choice, Sheet, Stepper, glyphOf, phoneName, toneOf, useApp } from './common.js';
@@ -10,8 +11,8 @@ import { TimeField } from './time-input.js';
 
 /** Was soll nachgetragen werden? */
 export function PickSheet() {
-  const { closeSheet, openSheet } = useApp();
-  const items = [['sleep', 'Schlaf', 'sleep'], ['breast', 'Stillen', 'breast'], ['bottle', 'Flasche', 'bottle'], ['solid', 'Brei', 'solid'], ['wet', 'Windel', 'diaper'], ['pump', 'Abpumpen', 'pump'], ['growth', 'Gewicht, Größe', 'growth'], ['wake', 'Aufgewacht', 'wake'], ['temp', 'Temperatur', 'temp'], ['med', 'Medikament', 'med']];
+  const { store, now, closeSheet, openSheet } = useApp();
+  const items = [['sleep', 'Schlaf', 'sleep'], ['breast', 'Stillen', 'breast'], ['bottle', 'Flasche', 'bottle'], ['solid', store.child ? foodName(store.child, now) : 'Brei', 'solid'], ['wet', 'Windel', 'diaper'], ['pump', 'Abpumpen', 'pump'], ['growth', 'Gewicht, Größe', 'growth'], ['wake', 'Aufgewacht', 'wake'], ['temp', 'Temperatur', 'temp'], ['med', 'Medikament', 'med']];
   return html`<${Sheet} title="Nachtragen" onClose=${closeSheet}>
     <div class="grid3">${items.map(([tone, label, type]) => html`<button onClick=${() => openSheet({ kind: 'new', type })}><${Badge} tone=${tone} size=${58} /><b>${label}</b></button>`)}</div>
   <//>`;
@@ -110,6 +111,7 @@ function EventSheet({ id, type, finish = false, plan }) {
     }
     if (orig) return orig;
     const d = { ...draft(type ?? 'sleep', Math.floor(now / MIN) * MIN), child: store.child?.id };
+    if (type === 'solid' && store.child && eatsMeals(store.child, d.start)) return { ...d, data: { ...d.data, meal: mealAt(store.events, d.child ?? '', d.start) } };
     // Mit den letzten Angaben beginnen, bei der Temperatur nur mit der Stelle
     const last = type === 'pump' || type === 'temp' ? store.lastOf(d.child ?? '', [type]) : null;
     if (type === 'temp') return { ...d, data: { ...d.data, site: last?.data.site ?? d.data.site } };
@@ -120,6 +122,7 @@ function EventSheet({ id, type, finish = false, plan }) {
   const t0 = e.type === 'breast' ? sideTotals(e, now) : { L: 0, R: 0 };
   const [mins, setMins] = useState({ L: Math.round(t0.L / MIN), R: Math.round(t0.R / MIN) });
   const [touched, setTouched] = useState(false);
+  const [picked, setPicked] = useState(false);
   if (id && !orig) return null;
   const data = (/** @type {any} */ p) => setE({ ...e, data: { ...e.data, ...p } });
 
@@ -141,6 +144,8 @@ function EventSheet({ id, type, finish = false, plan }) {
   if (!error && e.type === 'med' && !e.data.name?.trim()) error = EMPTY;
 
   const setStart = (/** @type {number} */ start) => {
+    // Beim Nachtragen passt sich die Mahlzeit der Uhrzeit an, bis jemand selbst eine wählt
+    if (!id && e.type === 'solid' && e.data.meal && !picked) return setE({ ...e, start, data: { ...e.data, meal: mealAt(store.events, e.child, start) } });
     if (!isSleep || live) return setE({ ...e, start });
     // Ende bleibt dieselbe Uhrzeit, aber immer nach dem Beginn
     let end = e.end;
@@ -174,7 +179,9 @@ function EventSheet({ id, type, finish = false, plan }) {
     closeSheet();
     toast({ text: 'Eintrag gelöscht', actions: [{ label: 'Rückgängig', run: () => store.update(id, { deleted: false }) }] });
   };
-  const name = TYPE[/** @type {'sleep'} */ (e.type)];
+  const kid = store.records.get(e.child);
+  const meals = e.type === 'solid' && (!!e.data.meal || (!!kid && eatsMeals(kid, e.start)));
+  const name = meals ? 'Essen' : TYPE[/** @type {'sleep'} */ (e.type)];
   const tone = toneOf(e);
   const hint = e.type === 'diaper' && e.data.dirty && store.child ? stoolHint(e.data.color, ageOf(store.child, now).days) : '';
 
@@ -195,6 +202,7 @@ function EventSheet({ id, type, finish = false, plan }) {
     ${e.type === 'temp' ? html`<${TempFields} e=${e} onChange=${data} />` : null}
     ${e.type === 'med' ? html`<${MedFields} e=${e} onChange=${data} />` : null}
     ${e.type === 'growth' ? html`<${GrowthFields} data=${e.data} onChange=${data} />` : null}
+    ${meals ? html`<${Choice} label="Mahlzeit" value=${e.data.meal} onChange=${(/** @type {string} */ meal) => { setPicked(true); data({ meal }); }} options=${Object.entries(MEAL)} />` : null}
     ${e.type === 'solid' ? html`<label class="field"><span>Was gab es?</span><input type="text" value=${e.data.food} maxlength="80" onInput=${(/** @type {any} */ x) => data({ food: x.target.value })} /></label>
       <${Choice} label="Menge" value=${e.data.amount} onChange=${(/** @type {string} */ amount) => data({ amount })} options=${Object.entries(AMOUNT)} />` : null}
     ${e.type === 'diaper' && e.data.dirty ? html`<${StoolColors} value=${e.data.color} onChange=${(/** @type {any} */ color) => data({ color })} />

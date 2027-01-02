@@ -2,7 +2,8 @@
 
 import { addDays, clock, dateOf, duration, fromIsoDate, startOfDay } from './time.js';
 import { SITE, careItems, careState, degrees, dosesOf, partName, planText } from './health.js';
-import { ageLabel, dayStats, statusOf } from './rhythm.js';
+import { foodName, solidName } from './food.js';
+import { ageLabel, averages, dayStats, noted, statusOf } from './rhythm.js';
 import { STOOL, TYPE, careTitle, cm, kg } from './labels.js';
 
 /** Alles, was jemand eingetippt hat, geht hier durch. @param {any} s */
@@ -10,7 +11,6 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 /** Ab so vielen Tagen steht je Woche eine Zeile. */
 const WEEKLY = 31;
 const num = (/** @type {number} */ n, digits = 1) => n.toLocaleString('de-DE', { maximumFractionDigits: digits });
-const avg = (/** @type {number[]} */ xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const short = (/** @type {number} */ t) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
 const stamp = (/** @type {number} */ t) => `${short(t)} ${clock(t)}`;
 
@@ -36,27 +36,25 @@ export function buildReport(store, child, days, now, version) {
   const list = all.filter((e) => (e.end ?? now) >= from);
   const model = statusOf(child, store.events, now).model;
   const stats = Array.from({ length: days }, (_, i) => dayStats(child, list, startOfDay(addDays(from, i)), now, model));
-  const used = (/** @type {any} */ d) => d.sleepDay + d.sleepNight > 0 || d.feeds > 0 || d.diapers > 0;
-  const first = all.length ? startOfDay(all[0].start) : now;
-  // Im Schnitt zählen nur ganze Tage mit Einträgen
-  const full = stats.filter((d) => used(d) && d.day < today && d.day > first);
+  const { mean, full } = averages(stats, all, child.id, now);
   const of = (/** @type {string} */ type) => list.filter((e) => e.type === type && e.start >= from);
-  const per = (/** @type {(d:any)=>number} */ f) => (full.length ? avg(full.map(f)) : null);
   const show = (/** @type {number|null} */ v, /** @type {(v:number)=>string} */ f) => (v == null ? '–' : f(v));
 
-  const sleep = per((d) => d.sleepDay + d.sleepNight);
-  const ml = per((d) => d.ml);
-  const overview = `<dl>${[['Schlaf am Tag', show(sleep, (v) => duration(v))], ['Mahlzeiten am Tag', show(per((d) => d.feeds), (v) => num(v))], ['Windeln klein, groß', full.length ? `${num(avg(full.map((d) => d.wet)))} / ${num(avg(full.map((d) => d.dirty)))}` : '–'], ['Aus der Flasche', ml ? `${num(ml, 0)} ml` : 'keine']]
-    .map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join('')}</dl><p style="margin-top:2mm">${full.length ? `Durchschnitt aus ${full.length} ganzen Tagen mit Einträgen.` : 'Noch kein ganzer Tag mit Einträgen.'}</p>`;
+  const sleep = mean('sleep', (d) => d.sleepDay + d.sleepNight);
+  const ml = mean('food', (d) => d.ml);
+  const overview = `<dl>${[['Schlaf am Tag', show(sleep, (v) => duration(v))], ['Mahlzeiten am Tag', show(mean('food', (d) => d.feeds + d.solids), (v) => num(v))], ['Windeln klein, groß', `${show(mean('diaper', (d) => d.wet), (v) => num(v))} / ${show(mean('diaper', (d) => d.dirty), (v) => num(v))}`], ['Aus der Flasche', ml ? `${num(ml, 0)} ml` : 'keine']]
+    .map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join('')}</dl><p style="margin-top:2mm">${full.length ? `Durchschnitt aus ${full.length} ganzen Tagen mit Einträgen. Tage, an denen von einer Art nichts eingetragen ist, zählen dort nicht mit.` : 'Noch kein ganzer Tag mit Einträgen.'}</p>`;
 
-  const head = ['', 'Nacht', 'Tag', 'Gestillt', 'Flasche', 'Brei', 'Klein', 'Groß'];
+  const head = ['', 'Nacht', 'Tag', 'Gestillt', 'Flasche', foodName(child, now), 'Klein', 'Groß'];
   const cells = (/** @type {any[]} */ ds) => {
-    const a = (/** @type {string} */ k) => avg(ds.map((d) => d[k]));
-    const n = (/** @type {string} */ k) => (a(k) ? num(a(k)) : '');
-    return [duration(a('sleepNight')), duration(a('sleepDay')), n('breast'), a('bottles') ? `${num(a('bottles'))} (${num(a('ml'), 0)} ml)` : '', n('solids'), num(a('wet')), num(a('dirty'))];
+    const m = ds.length > 1 ? averages(ds, all, child.id, now).mean : (/** @type {any} */ _, /** @type {(d:any)=>number} */ f) => f(ds[0]);
+    const time = (/** @type {number|null} */ v) => (v ? duration(v) : '');
+    const n = (/** @type {'food'|'diaper'} */ kind, /** @type {string} */ k) => { const v = m(kind, (/** @type {any} */ d) => d[k]); return v ? num(v) : ''; };
+    const bottles = n('food', 'bottles');
+    return [time(m('sleep', (d) => d.sleepNight)), time(m('sleep', (d) => d.sleepDay)), n('food', 'breast'), bottles ? `${bottles} (${num(m('food', (d) => d.ml) ?? 0, 0)} ml)` : '', n('food', 'solids'), n('diaper', 'wet'), n('diaper', 'dirty')];
   };
   /** @type {(string|number)[][]} */ const rows = [];
-  if (days <= WEEKLY) for (const d of [...stats].reverse()) { if (used(d)) rows.push([`${new Date(d.day).toLocaleDateString('de-DE', { weekday: 'short' })} ${short(d.day)}${d.day === today ? ', bisher' : ''}`, ...cells([d])]); }
+  if (days <= WEEKLY) for (const d of [...stats].reverse()) { if (noted(d)) rows.push([`${new Date(d.day).toLocaleDateString('de-DE', { weekday: 'short' })} ${short(d.day)}${d.day === today ? ', bisher' : ''}`, ...cells([d])]); }
   else for (let i = stats.length; i > 0; i -= 7) {
     const week = stats.slice(Math.max(0, i - 7), i).filter((d) => full.includes(d));
     if (week.length) rows.push([`${short(week[0].day)} bis ${short(week[week.length - 1].day)}`, ...cells(week)]);
@@ -75,7 +73,7 @@ export function buildReport(store, child, days, now, version) {
   const ask = items.filter((i) => { const r = care.get(i.key); return r?.note && !r.data.done && careState(i, r, now) !== 'skip'; }).map((i) => `<li>${esc(care.get(i.key).note)} (${i.title})</li>`).join('');
   const odd = of('diaper').filter((e) => ['pale', 'red', 'black'].includes(e.data.color)).reverse().map((e) => [stamp(e.start), `Stuhl ${STOOL[e.data.color].name}`, esc(e.note)]);
   const notes = list.filter((e) => e.note && e.start >= from && !['temp', 'care'].includes(e.type) && !(e.type === 'diaper' && ['pale', 'red', 'black'].includes(e.data.color))).reverse()
-    .map((e) => [stamp(e.start), e.type === 'care' ? careTitle(e) : TYPE[/** @type {'sleep'} */ (e.type)], esc(e.note)]);
+    .map((e) => [stamp(e.start), e.type === 'care' ? careTitle(e) : e.type === 'solid' ? solidName(e) : TYPE[/** @type {'sleep'} */ (e.type)], esc(e.note)]);
 
   return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Bericht für ${esc(child.name)}</title><style>${CSS}</style></head><body>
 <header><div><h1>${esc(child.name)}</h1><p>geboren am ${dateOf(fromIsoDate(child.birth))}, ${ageLabel(child, now)} alt${child.due ? `, errechneter Termin ${dateOf(fromIsoDate(child.due))}` : ''}</p></div>

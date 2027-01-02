@@ -149,6 +149,116 @@ await step('Flasche, Brei und Windeln, Fehler direkt in der Karte beheben', asyn
   assert.equal(await n(), before + 1);
 });
 
+await step('Das Auge auf der Taste zeigt, was gerade ist', async () => {
+  const p = await phone();
+  const open = () => p.locator('.main-btn svg circle').count();
+  assert.equal(await open(), 1, 'wach: offen');
+  await p.getByRole('button', { name: 'Schläft ein' }).click();
+  assert.equal(await open(), 0, 'schläft: zu');
+  await p.getByRole('button', { name: 'Aufgewacht', exact: true }).click();
+  assert.equal(await open(), 1);
+});
+
+await step('Größeres Kind: Essen statt Brei, mit Mahlzeit nach Uhrzeit, umstellbar', async () => {
+  const p = await phone({ birth: '2025-05-15' });
+  const last = p.locator('.last');
+  assert.equal(await p.locator('.quick button').nth(2).locator('b').innerText(), 'Essen');
+  await p.locator('.quick button').nth(2).click();
+  assert.equal(await p.getByRole('radio', { name: 'Snack' }).getAttribute('aria-checked'), 'true', 'um 15:20');
+  await p.getByRole('radio', { name: 'Mittag' }).click();
+  await p.getByLabel('Was gab es?').fill('Nudeln');
+  await p.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  assert.match(await last.innerText(), /Mittagessen, Nudeln/);
+  // Nachtragen: Die Mahlzeit folgt der Uhrzeit, bis jemand selbst wählt
+  await p.getByText('Nachtragen').click();
+  await p.locator('.grid3').getByText('Essen', { exact: true }).click();
+  const sheet = p.getByRole('dialog', { name: 'Essen nachtragen' });
+  const meal = () => sheet.getByRole('radio', { checked: true }).first().innerText();
+  const back = async () => { for (let i = 0; i < 12; i++) await sheet.getByRole('button', { name: 'Uhrzeit: 5 Minuten früher' }).click(); };
+  assert.equal(await meal(), 'Snack', 'um 15:20');
+  await back();
+  assert.equal(await meal(), 'Snack', 'um 14:20, aber Mittagessen steht schon da');
+  await p.locator('.sheet').getByLabel('Schließen').click();
+  await last.getByLabel('Eintrag löschen').click();
+  await p.getByText('Nachtragen').click();
+  await p.locator('.grid3').getByText('Essen', { exact: true }).click();
+  await back();
+  assert.equal(await meal(), 'Mittag', 'um 14:20');
+  await sheet.getByRole('radio', { name: 'Abend' }).click();
+  await sheet.getByRole('button', { name: 'Uhrzeit: 5 Minuten früher' }).click();
+  assert.equal(await meal(), 'Abend', 'selbst gewählt bleibt');
+  await sheet.getByRole('radio', { name: 'Mittag' }).click();
+  await sheet.getByRole('button', { name: 'Speichern' }).click();
+  assert.match(await last.innerText(), /Mittagessen/);
+  // Zurück auf Brei
+  await p.getByLabel('Kind wechseln oder bearbeiten').click();
+  await p.getByRole('button', { name: 'Mila bearbeiten' }).click();
+  await p.getByRole('radiogroup', { name: 'Beikost heißt' }).getByRole('radio', { name: 'Brei' }).click();
+  await p.getByRole('button', { name: 'Speichern' }).click();
+  assert.equal(await p.locator('.quick button').nth(2).locator('b').innerText(), 'Brei');
+  const live = await p.live();
+  assert.deepEqual([live.widget.food, live.widget.meals], ['Brei', []]);
+});
+
+await step('Auswertung und Verlauf: jede Zahl mit der Hand nachgezählt', async () => {
+  const p = await phone({ birth: '2025-05-15' });
+  await p.evaluate(() => {
+    const s = globalThis.__schlummrStore;
+    const n = new Date(s.now());
+    const t = (d, h) => new Date(n.getFullYear(), n.getMonth(), n.getDate() - d, h).getTime();
+    for (let d = 0; d < 7; d++) for (const [meal, h] of [['breakfast', 7], ['lunch', 12], ['dinner', 18]]) if (t(d, h) < s.now() && (d + h) % 4) s.add(s.child.id, 'solid', t(d, h), t(d, h), { meal, food: '', amount: 'some' });
+  });
+  const counted = await p.evaluate(() => {
+    const s = globalThis.__schlummrStore;
+    const now = s.now();
+    const all = [...s.records.values()].filter((e) => e.kind === 'event' && !e.deleted);
+    const t = new Date(now);
+    const day = (d) => [0, 1].map((x) => new Date(t.getFullYear(), t.getMonth(), t.getDate() - d + x).getTime());
+    const one = (a, b) => {
+      const on = all.filter((e) => e.start >= a && e.start < b);
+      let asleep = 0;
+      for (let m = a; m < Math.min(b, now); m += 60000) if (all.some((e) => e.type === 'sleep' && e.start <= m && (e.end ?? now) > m)) asleep++;
+      const n = (f) => on.filter(f).length;
+      return { asleep, breast: n((e) => e.type === 'breast'), bottle: n((e) => e.type === 'bottle'), ml: on.reduce((x, e) => x + (e.type === 'bottle' ? e.data.ml : 0), 0), solid: n((e) => e.type === 'solid'), wet: n((e) => e.type === 'diaper' && e.data.wet), dirty: n((e) => e.type === 'diaper' && e.data.dirty) };
+    };
+    return { days: Array.from({ length: 7 }, (_, d) => one(...day(d))), last: one(now - 864e5, now + 1) };
+  });
+  const min = (v) => Number(v.match(/(\d+) h/)?.[1] ?? 0) * 60 + Number(v.match(/h (\d+)|(\d+) min/)?.slice(1).find(Boolean) ?? 0);
+  const num = (re, v) => Number(v.match(re)?.[1]?.replace(',', '.') ?? 0);
+  const clean = async (l) => (await l.innerText()).replaceAll('\u2060', '').replaceAll('\u00a0', ' ');
+  await p.locator('.tabs').getByText('Auswertung').click();
+  const sum = await clean(p.locator('.sum'));
+  const l = counted.last;
+  assert.deepEqual([num(/(\d+)-mal getrunken/, sum), num(/(\d+)-mal gegessen/, sum), num(/(\d+) nasse/, sum), num(/(\d+)-mal groß/, sum)], [l.breast + l.bottle, l.solid, l.wet, l.dirty], sum);
+  assert.ok(Math.abs(min(sum) - l.asleep) <= 1, `${sum} statt ${l.asleep}`);
+  // Jeden Balken antippen und die Einzelheiten vergleichen
+  for (let d = 0; d < 7; d++) {
+    await p.locator('.chart').first().locator('.hit').nth(6 - d).click({ force: true });
+    const f = await clean(p.locator('.pickday .facts'));
+    const y = counted.days[d];
+    const part = (a) => f.split(a)[1]?.split('\n').find((x) => x.trim()) ?? '';
+    assert.ok(Math.abs(min(part('Nachtschlaf')) + min(part('Tagschlaf')) - y.asleep) <= 1, `Tag ${d}: ${f} statt ${y.asleep}`);
+    assert.deepEqual([num(/(\d+)-mal/, part('Gestillt')), num(/(\d+)-mal/, part('Flasche')), num(/(\d+) ml/, part('Flasche')), num(/(\d+)-mal/, part('Essen')), num(/(\d+) klein/, part('Windeln')), num(/(\d+) groß/, part('Windeln'))], [y.breast, y.bottle, y.ml, y.solid, y.wet, y.dirty], `Tag ${d}: ${f}`);
+  }
+  const full = counted.days.slice(1);
+  const avg = (f) => full.reduce((a, d) => a + f(d), 0) / full.length;
+  // Angezeigt wird auf eine Stelle gerundet, gezählt wurde auf die Minute
+  const near = (shown, exact, what) => assert.ok(Math.abs(shown - exact) < 0.06, `${what}: ${shown} statt ${exact}`);
+  near(num(/Schlaf pro Tag, im Schnitt ([\d,]+) h/, await clean(p.locator('main'))), avg((d) => d.asleep / 60), 'Schlaf pro Tag');
+  near(num(/Mahlzeiten pro Tag, im Schnitt ([\d,]+)/, await clean(p.locator('main'))), avg((d) => d.breast + d.bottle + d.solid), 'Mahlzeiten pro Tag');
+  await p.locator('.tabs').getByText('Verlauf').click();
+  const heads = await p.locator('main section .head-row span').allInnerTexts();
+  heads.slice(0, 7).forEach((h, d) => {
+    const v = h.replaceAll('\u2060', '');
+    const y = counted.days[d];
+    assert.deepEqual([num(/(\d+)-mal getrunken/, v), num(/(\d+)-mal gegessen/, v), num(/(\d+) klein/, v), num(/(\d+) groß/, v)], [y.breast + y.bottle, y.solid, y.wet, y.dirty], v);
+  });
+  // Das Widget sagt dasselbe
+  const w = (await p.live()).widget;
+  assert.deepEqual([num(/(\d+)-mal getrunken/, w.sum), num(/(\d+)-mal gegessen/, w.sum)], [counted.days[0].breast + counted.days[0].bottle, counted.days[0].solid]);
+  near(min(w.week.mean) / 60, avg((d) => d.asleep / 60), 'Widget „Woche“');
+});
+
 await step('Die Karte zeigt auch zuletzt geänderte ältere Einträge', async () => {
   const p = await phone();
   await p.locator('.day .event', { hasText: 'Schlaf, 42 min' }).click();
@@ -652,9 +762,9 @@ await step('Geschwister, vergessener Timer und Nachtruhe', async () => {
   assert.equal(await p.locator('.kids .on b').innerText(), 'Mila');
   await p.getByLabel('Einstellungen').click();
   await p.locator('.group').getByText('Erinnerungen', { exact: true }).click();
-  const feed = p.getByRole('group', { name: 'Ans Trinken erinnern für' });
+  const feed = p.getByRole('group', { name: 'An die nächste Mahlzeit erinnern für' });
   assert.deepEqual(await feed.getByRole('button').evaluateAll((b) => b.map((x) => [x.textContent, x.getAttribute('aria-pressed')])), [['Ben', 'false'], ['Mila', 'true']]);
-  await p.getByRole('switch', { name: /Auch nachts ans Trinken/ }).click();
+  await p.getByRole('switch', { name: /Auch nachts daran erinnern/ }).click();
   assert.equal(await p.evaluate(() => globalThis.__schlummrStore.settings.feedNight), false);
   await p.close();
 });

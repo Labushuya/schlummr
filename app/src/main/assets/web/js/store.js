@@ -4,7 +4,8 @@
 import * as native from './native.js';
 import { DAY, MIN, HOUR } from './time.js';
 import { looksDouble, looksTwin, merge3, sameContent } from './merge.js';
-import { PUMP, careText } from './labels.js';
+import { solidName } from './food.js';
+import { AMOUNT, BOTTLE, PUMP, STOOL, TEXTURE, careText } from './labels.js';
 import { SITE } from './health.js';
 import { sideTotals } from './rhythm.js';
 import { newer } from './update.js';
@@ -188,8 +189,8 @@ export class Store {
     return this.events.filter((e) => e.child === childId && e.type === 'breast' && e.end == null).at(-1) ?? null;
   }
   /** @param {string} childId @param {string[]} types */
-  lastOf(childId, types) {
-    return this.events.filter((e) => e.child === childId && types.includes(e.type)).at(-1) ?? null;
+  lastOf(childId, types, ok = (/** @type {Event} */ _e) => true) {
+    return this.events.filter((e) => e.child === childId && types.includes(e.type) && ok(e)).at(-1) ?? null;
   }
 
   // ---- Schreiben
@@ -594,14 +595,14 @@ export class Store {
     const q = (/** @type {any} */ v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
     const iso = (/** @type {number|null} */ t) => (t == null ? '' : new Date(t - new Date(t).getTimezoneOffset() * MIN).toISOString().slice(0, 16).replace('T', ' '));
     const rows = [['Art', 'Beginn', 'Ende', 'Minuten', 'Links min', 'Rechts min', 'ml', 'Klein', 'Groß', 'Gewicht g', 'Größe cm', 'Kopf cm', 'Temperatur °C', 'Details', 'Notiz']];
-    const names = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', solid: 'Brei', diaper: 'Windel', wake: 'Aufgewacht', pump: 'Abgepumpt', growth: 'Gemessen', temp: 'Temperatur', med: 'Medikament', care: 'Vorsorge' };
+    const names = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', diaper: 'Windel', wake: 'Aufgewacht', pump: 'Abgepumpt', growth: 'Gemessen', temp: 'Temperatur', med: 'Medikament', care: 'Vorsorge' };
     const dec = (/** @type {number|undefined} */ mm) => (mm ? String(mm / 10).replace('.', ',') : '');
     for (const e of this.events) {
       if (e.child !== childId) continue;
       const s = e.type === 'breast' ? sideTotals(e, this.now()) : null;
-      const detail = e.type === 'bottle' ? e.data.what : e.type === 'solid' ? [e.data.food, e.data.amount].filter(Boolean).join(', ') : e.type === 'diaper' ? [e.data.color, e.data.texture].filter(Boolean).join(', ') : e.type === 'pump' ? PUMP[e.data.side] ?? '' : e.type === 'temp' ? SITE[e.data.site] ?? '' : e.type === 'med' ? [e.data.name, e.data.dose].filter(Boolean).join(', ') : e.type === 'care' ? careText(e) : '';
+      const detail = e.type === 'bottle' ? BOTTLE[e.data.what] ?? '' : e.type === 'solid' ? [e.data.meal && solidName(e), e.data.food, AMOUNT[e.data.amount]].filter(Boolean).join(', ') : e.type === 'diaper' ? [STOOL[e.data.color]?.name, TEXTURE[e.data.texture]].filter(Boolean).join(', ') : e.type === 'pump' ? PUMP[e.data.side] ?? '' : e.type === 'temp' ? SITE[e.data.site] ?? '' : e.type === 'med' ? [e.data.name, e.data.dose].filter(Boolean).join(', ') : e.type === 'care' ? careText(e) : '';
       rows.push([
-        names[e.type], iso(e.start), e.type === 'sleep' || e.type === 'breast' ? iso(e.end) : '',
+        e.type === 'solid' ? (e.data.meal ? 'Essen' : 'Brei') : names[e.type], iso(e.start), e.type === 'sleep' || e.type === 'breast' ? iso(e.end) : '',
         e.end != null && (e.type === 'sleep' || e.type === 'breast') ? String(Math.round((e.end - e.start) / MIN)) : '',
         s ? String(Math.round(s.L / MIN)) : '', s ? String(Math.round(s.R / MIN)) : '', e.data.ml ?? '',
         e.type === 'diaper' ? (e.data.wet ? 'ja' : 'nein') : '', e.type === 'diaper' ? (e.data.dirty ? 'ja' : 'nein') : '', e.data.g ?? '', dec(e.data.mm), dec(e.data.head), dec(e.data.c), detail, e.note ?? '',

@@ -78,7 +78,7 @@ export function WakeCard() {
     <div class="chips"><button onClick=${() => mark(0)}>gerade</button><button onClick=${() => mark(30)}>30 min</button><button onClick=${() => mark(60)}>1 h</button><button onClick=${() => openSheet({ kind: 'new', type: 'wake' })}>Uhrzeit</button></div></section>`;
 }
 
-/** Mitte des Kreises: Zustand in einem Blick und die wichtigste Taste. */
+/** Mitte des Kreises: Zustand in einem Blick und die wichtigste Taste. Ihr Auge zeigt, was gerade ist: zu beim Schlafen, offen beim Wachsein. Was der Tipp einträgt, steht daneben. */
 function Center() {
   const { store, status, now } = useApp();
   const id = store.child?.id ?? '';
@@ -91,13 +91,13 @@ function Center() {
   };
   if (status.state === 'unknown') {
     return html`<div class="ring-center"><p>Noch nichts eingetragen</p>
-      <button class="main-btn" onClick=${press}><${Icon} name="sleep" size=${24} />Schläft ein</button></div>`;
+      <button class="main-btn" onClick=${press}><${Icon} name="wake" size=${24} />Schläft ein</button></div>`;
   }
   return html`<div class="ring-center" aria-live="polite">
     <p>${say.top}</p>
     <h1>${say.big}</h1>
     <p class=${`sub ${say.tone ?? ''}`}>${asleep && status.cycle ? `${PHASE[/** @type {'quiet'} */ (status.cycle.phase)]} bis ${clock(status.cycle.phaseEnd)}` : say.sub}</p>
-    <button class=${`main-btn ${asleep ? 'awake' : ''}`} onClick=${press}><${Icon} name=${asleep ? 'wake' : 'sleep'} size=${24} />${asleep ? 'Aufgewacht' : 'Schläft ein'}</button>
+    <button class=${`main-btn ${asleep ? 'awake' : ''}`} onClick=${press}><${Icon} name=${asleep ? 'sleep' : 'wake'} size=${24} />${asleep ? 'Aufgewacht' : 'Schläft ein'}</button>
   </div>`;
 }
 

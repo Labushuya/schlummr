@@ -33,11 +33,11 @@ class ActionReceiver : BroadcastReceiver() {
             "SWAP" -> if (feed != null) change(context, SWITCH_SIDE, feed)
             "DONE" -> if (feed != null) change(context, FINISH_FEED, feed, "breast")
             "SAVE" -> WidgetTaps.panel(context, System.currentTimeMillis())?.let { enter(context, "bottle", JSONObject().put("ml", it.optInt("ml")).put("what", it.optString("what")), "bottle") }
-            "TASTE", "SOME", "LOTS" -> enter(context, "solid", JSONObject().put("food", "").put("amount", command.lowercase(Locale.ROOT)), "solid")
+            "TASTE", "SOME", "LOTS" -> enter(context, "solid", solid(context, command.lowercase(Locale.ROOT)), "solid")
             // Kleine Widgets ohne Platz für eine Auswahl nehmen, was üblich ist. Auf der Taste steht, was eingetragen wird.
             "BREASTNOW" -> if (feed == null) enter(context, "breast", Edits.firstSide(WidgetTaps.usualSide(context), System.currentTimeMillis()), "breast")
             "BOTTLENOW" -> enter(context, "bottle", WidgetTaps.usualBottle(context), "bottle")
-            "SOLIDNOW" -> enter(context, "solid", JSONObject().put("food", "").put("amount", "some"), "solid")
+            "SOLIDNOW" -> enter(context, "solid", solid(context, "some"), "solid")
             "UNDO" -> WidgetTaps.undo(context)
             // Ab hier nur die Anzeige
             "BREAST", "BOTTLE", "SOLID" -> WidgetTaps.open(context, command.lowercase(Locale.ROOT))
@@ -47,6 +47,8 @@ class ActionReceiver : BroadcastReceiver() {
         }
         Widgets.update(context)
     }
+
+    private fun solid(context: Context, amount: String) = Edits.solid(amount, Live.current(context).optJSONObject("widget")?.optJSONArray("meals"), System.currentTimeMillis())
 
     /** „Gegeben“ in der Erinnerung an ein Medikament. */
     private fun given(context: Context, intent: Intent) {

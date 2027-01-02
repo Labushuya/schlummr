@@ -6,7 +6,7 @@ import { MIN, HOUR, DAY, WEEK, startOfDay, addDays, atMinute, minuteOfDay, fromI
 
 /**
  * @typedef {{id:string, kind:'child', name:string, birth:string, due?:string|null,
- *   bedtime?:number|null, morning?:number|null, palette?:'violett'|'pflaume', updatedAt:number, deleted?:boolean}} Child
+ *   bedtime?:number|null, morning?:number|null, palette?:'violett'|'pflaume', food?:'brei'|'essen'|null, updatedAt:number, deleted?:boolean}} Child
  * @typedef {{side:'L'|'R', start:number, end:number|null}} Segment
  * @typedef {{id:string, kind:'event', child:string, type:'sleep'|'breast'|'bottle'|'solid'|'diaper'|'wake'|'pump'|'growth'|'temp'|'med'|'care'|'plan',
  *   start:number, end:number|null, data:any, note?:string, by?:string, updatedAt:number, deleted?:boolean}} Event
@@ -35,6 +35,16 @@ export function ageOf(child, at) {
   return { days, weeks: days / 7, rhythmWeeks: Math.max(0, corrected / 7), isCorrected, unborn: days < 0 };
 }
 
+/** Vollendete Lebensmonate. @param {Child} child @param {number} at */
+export function monthsOf(child, at) {
+  const b = new Date(fromIsoDate(child.birth));
+  const n = new Date(at);
+  const months = (n.getFullYear() - b.getFullYear()) * 12 + n.getMonth() - b.getMonth();
+  // Am 31. geboren: In kürzeren Monaten ist der letzte Tag der Monatstag
+  const due = Math.min(b.getDate(), new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate());
+  return n.getDate() < due ? months - 1 : months;
+}
+
 /** @param {Child} child @param {number} at */
 export function ageLabel(child, at) {
   const { days } = ageOf(child, at);
@@ -49,10 +59,7 @@ export function ageLabel(child, at) {
     const r = days % 7;
     return r ? `${w(Math.floor(days / 7))}, ${d(r)}` : w(days / 7);
   }
-  const b = new Date(fromIsoDate(child.birth));
-  const n = new Date(at);
-  let months = (n.getFullYear() - b.getFullYear()) * 12 + n.getMonth() - b.getMonth();
-  if (n.getDate() < b.getDate()) months--;
+  const months = monthsOf(child, at);
   if (months < 24) return `${months} Monate`;
   const y = Math.floor(months / 12);
   const m = months % 12;
@@ -505,20 +512,12 @@ export function dayStats(child, events, day, now, model) {
   /** @type {{a:number,b:number,night:boolean}[]} */
   const spans = [];
   const r = { day, sleepDay: 0, sleepNight: 0, naps: 0, longest: 0, feeds: 0, breast: 0, left: 0, right: 0, bottles: 0, ml: 0, solids: 0, wet: 0, dirty: 0, diapers: 0, pumps: 0, pumped: 0, spans };
+  /** @type {Event[]} */ const sleeps = [];
   for (const e of events) {
-    if (e.child !== child.id || e.deleted) continue;
+    // Geht die Uhr des anderen Handys vor, ist sein Eintrag noch nicht passiert
+    if (e.child !== child.id || e.deleted || e.start > now + MIN) continue;
     if (e.type === 'sleep') {
-      const a = Math.max(day, e.start);
-      const b = Math.min(end, e.end ?? now);
-      if (b <= a) continue;
-      const night = isNightSleep(e, model.bed, model.morning, now);
-      if (night) r.sleepNight += b - a;
-      else {
-        r.sleepDay += b - a;
-        if (e.start >= day) r.naps++;
-      }
-      r.longest = Math.max(r.longest, (e.end ?? now) - e.start);
-      r.spans.push({ a, b, night });
+      if (e.start < end && (e.end ?? now) > day) sleeps.push(e);
       continue;
     }
     if (e.start < day || e.start >= end) continue;
@@ -543,10 +542,51 @@ export function dayStats(child, events, day, now, model) {
       if (e.data.dirty) r.dirty++;
     }
   }
-  r.spans.sort((x, y) => x.a - y.a);
+  // Haben zwei Handys denselben Schlaf eingetragen, zählt die gemeinsame Zeit nur einmal
+  let upTo = day;
+  for (const e of sleeps.sort((x, y) => x.start - y.start)) {
+    const a = Math.max(upTo, e.start);
+    const b = Math.min(end, e.end ?? now, now);
+    r.longest = Math.max(r.longest, (e.end ?? now) - e.start);
+    if (b <= a) continue;
+    const night = isNightSleep(e, model.bed, model.morning, now);
+    if (night) r.sleepNight += b - a;
+    else {
+      r.sleepDay += b - a;
+      if (e.start >= upTo) r.naps++;
+    }
+    r.spans.push({ a, b, night });
+    upTo = b;
+  }
   return r;
 }
 /** @typedef {ReturnType<typeof dayStats>} DayStats */
+
+/** Was an einem Tag dasteht. Ein Tag ohne Schlafeintrag heißt nicht, dass das Kind nicht geschlafen hat. @type {Record<'sleep'|'food'|'diaper', (d:DayStats)=>boolean>} */
+const NOTED = { sleep: (d) => d.sleepDay + d.sleepNight > 0, food: (d) => d.feeds + d.solids > 0, diaper: (d) => d.diapers > 0 };
+const DAILY = ['sleep', 'breast', 'bottle', 'solid', 'diaper'];
+
+/**
+ * Durchschnitt je Tag, überall gleich gerechnet: Auswertung, Bericht und Widget. Der laufende Tag und der erste Tag mit
+ * Einträgen sind angefangen und zählen nicht, ebenso Tage, an denen von dieser Art nichts eingetragen ist.
+ * @param {DayStats[]} days @param {Event[]} events @param {string} child @param {number} now
+ */
+export function averages(days, events, child, now) {
+  const today = startOfDay(now);
+  const begun = events.reduce((t, e) => (e.child === child && !e.deleted && DAILY.includes(e.type) ? Math.min(t, e.start) : t), Infinity);
+  const full = days.filter((d) => d.day < today && d.day > startOfDay(Math.min(begun, now)));
+  return {
+    /** @param {'sleep'|'food'|'diaper'} kind @param {(d:DayStats)=>number} value @returns {number|null} */
+    mean(kind, value) {
+      const on = full.filter(NOTED[kind]);
+      return on.length ? on.reduce((a, d) => a + value(d), 0) / on.length : null;
+    },
+    /** Ganze Tage, an denen überhaupt etwas steht */
+    full: full.filter((d) => NOTED.sleep(d) || NOTED.food(d) || NOTED.diaper(d)),
+  };
+}
+/** Steht an diesem Tag etwas? @param {DayStats} d */
+export const noted = (d) => NOTED.sleep(d) || NOTED.food(d) || NOTED.diaper(d);
 
 /** Stillzeit je Seite in ms. @param {Event} e @param {number} now */
 export function sideTotals(e, now) {
@@ -568,13 +608,19 @@ export function suggestedSide(events, childId) {
 
 /** Zähler der letzten 24 Stunden. @param {Event[]} events @param {string} childId @param {number} now */
 export function last24h(events, childId, now) {
-  const r = { feeds: 0, wet: 0, dirty: 0, sleep: 0 };
+  const r = { feeds: 0, solids: 0, wet: 0, dirty: 0, sleep: 0 };
   const from = now - DAY;
-  for (const e of events) {
+  let upTo = from;
+  for (const e of [...events].sort((a, b) => a.start - b.start)) {
     if (e.child !== childId || e.deleted) continue;
-    if (e.type === 'sleep') r.sleep += Math.max(0, Math.min(now, e.end ?? now) - Math.max(from, e.start));
+    if (e.type === 'sleep') {
+      const end = Math.min(now, e.end ?? now);
+      r.sleep += Math.max(0, end - Math.max(upTo, e.start));
+      upTo = Math.max(upTo, end);
+    }
     if (e.start < from || e.start > now) continue;
     if (e.type === 'breast' || e.type === 'bottle') r.feeds++;
+    if (e.type === 'solid') r.solids++;
     if (e.type === 'diaper') {
       if (e.data.wet) r.wet++;
       if (e.data.dirty) r.dirty++;

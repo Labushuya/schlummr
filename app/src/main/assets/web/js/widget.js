@@ -2,9 +2,10 @@
 // Die Prognose hängt an der Uhr. Damit ein Widget ohne neuen Lauf richtig bleibt, enthält `steps` auch, was später gilt.
 
 import { DAY, HOUR, MIN, atMinute, addDays, clock, duration, startOfDay } from './time.js';
+import { FEEDS, MEAL, eatsMeals, foodName, mealPlan, solidName } from './food.js';
 import { AMOUNT, SIDE, brief } from './labels.js';
 import { AHEAD, BACK } from './dial.js';
-import { ageOf, dayStats, isNightSleep, planDay, sideTotals, suggestedSide, wakeForecast } from './rhythm.js';
+import { ageOf, averages, dayStats, isNightSleep, planDay, sideTotals, suggestedSide, wakeForecast } from './rhythm.js';
 
 /** @typedef {import('./store.js').Store} Store */
 /** @typedef {import('./rhythm.js').Event} Event */
@@ -18,7 +19,8 @@ import { ageOf, dayStats, isNightSleep, planDay, sideTotals, suggestedSide, wake
 
 /** Eine Prognose auf die Minute täuscht Genauigkeit vor. @param {number} t */
 const about = (t) => clock(Math.round(t / (5 * MIN)) * 5 * MIN);
-const FEEDS = /** @type {const} */ (['breast', 'bottle', 'solid']);
+/** @param {string} text @param {number} max */
+const cut = (text, max) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 /** So lange zählt, was eine Familie füttert, für die Auswahl der Tasten. */
 const RECENT = 14 * DAY;
 
@@ -87,7 +89,12 @@ function line(e) {
     return { tone, text: `${long} geschlafen`, short: long, when: `bis ${clock(/** @type {number} */ (e.end))}` };
   }
   const time = clock(e.start);
-  if (e.type === 'solid') return { tone, text: e.data.food || `Brei, ${AMOUNT[e.data.amount] ?? 'etwas'}`, short: 'Brei', when: time };
+  if (e.type === 'solid') {
+    const short = MEAL[e.data.meal] ?? 'Brei';
+    // Ein langes Gericht soll nicht die ganze Zeile auf das kurze Wort schrumpfen
+    const food = cut(e.data.food ?? '', 26);
+    return { tone, text: !food ? `${solidName(e)}, ${AMOUNT[e.data.amount] ?? 'etwas'}` : e.data.meal ? `${short}: ${food}` : food, short, when: time };
+  }
   const text = brief(e);
   const short = e.type === 'bottle' ? `${e.data.ml} ml` : tone === 'both' ? 'beides' : tone === 'dirty' ? 'groß' : tone === 'wet' ? 'klein' : 'gestillt';
   return { tone, text: text[0].toUpperCase() + text.slice(1), short, when: time };
@@ -116,9 +123,9 @@ function logOf(done, now) {
 
 /**
  * Seit wann ist was her? Kurz für wenig Platz: Trinken, Windel, Schlaf. Mit mehr Platz nach Art getrennt.
- * @param {Event[]} done neueste zuerst @param {Status} status @param {number} now @param {boolean} feeding
+ * @param {Event[]} done neueste zuerst @param {Status} status @param {number} now @param {boolean} feeding @param {string} food Brei oder Essen
  */
-function agoOf(done, status, now, feeding) {
+function agoOf(done, status, now, feeding, food) {
   const last = (/** @type {(e:Event)=>boolean} */ ok) => done.find((e) => e.type !== 'sleep' && ok(e));
   const item = (/** @type {Event|undefined} */ e, /** @type {string} */ label, /** @type {string} */ text) => (e ? [{ tone: toneOf(e), label, at: e.start, day: now - e.start < 20 * HOUR ? '' : when(e.start, now), text: [text, clock(e.start)].filter(Boolean).join(', ') }] : []);
   const ml = (/** @type {Event|undefined} */ e) => (e?.type === 'bottle' ? `${e.data.ml} ml` : '');
@@ -133,7 +140,7 @@ function agoOf(done, status, now, feeding) {
   };
   return {
     few: [...fed, ...item(diaper, 'Windel', diaper && toneOf(diaper) === 'both' ? 'beides' : diaper?.data.dirty ? 'groß' : 'klein'), ...sleep],
-    more: [...(feeding ? [] : kind('breast', 'Stillen')), ...kind('bottle', 'Flasche'), ...kind('solid', 'Brei'), ...kind('wet', 'Windel klein'), ...kind('dirty', 'Windel groß'), ...sleep],
+    more: [...(feeding ? [] : kind('breast', 'Stillen')), ...kind('bottle', 'Flasche'), ...kind('solid', food), ...kind('wet', 'Windel klein'), ...kind('dirty', 'Windel groß'), ...sleep],
   };
 }
 
@@ -143,17 +150,14 @@ const WEEKDAY = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 function weekOf(child, mine, status, now) {
   const today = startOfDay(now);
   const near = mine.filter((e) => (e.end ?? now) > addDays(today, -7));
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const day = startOfDay(addDays(today, i - 6));
-    const s = dayStats(child, near, day, now, status.model);
+  const stats = Array.from({ length: 7 }, (_, i) => dayStats(child, near, startOfDay(addDays(today, i - 6)), now, status.model));
+  const days = stats.map((s, i) => {
     // Läuft gerade ein Schlaf, ändert sich heute jede Minute. Auf Viertelstunden reicht für einen Balken.
     const min = (/** @type {number} */ ms) => (i === 6 ? Math.round(ms / (15 * MIN)) * 15 : Math.round(ms / MIN));
-    return { day: WEEKDAY[new Date(day).getDay()], night: min(s.sleepNight), nap: min(s.sleepDay), feeds: s.feeds + s.solids, diapers: s.diapers };
+    return { day: WEEKDAY[new Date(s.day).getDay()], night: min(s.sleepNight), nap: min(s.sleepDay), feeds: s.feeds + s.solids, diapers: s.diapers };
   });
-  // Ein angefangener Tag und Tage ohne Eintrag verfälschen den Schnitt
-  const full = days.slice(0, 6).filter((d) => d.night + d.nap > 0);
-  const mean = full.reduce((a, d) => a + d.night + d.nap, 0) / (full.length || 1);
-  return { days, mean: full.length ? duration(mean * MIN) : '' };
+  const mean = averages(stats, mine, child.id, now).mean('sleep', (d) => d.sleepDay + d.sleepNight);
+  return { days, mean: mean == null ? '' : duration(mean) };
 }
 
 /** @param {Store} store @param {import('./live.js').Kid} kid @param {number} now @param {string} others Zustand der Geschwister */
@@ -170,7 +174,8 @@ export function widgetOf(store, { child, status }, now, others) {
   const used = FEEDS.map((type) => ({ type, n: mine.filter((e) => e.type === type && e.start > now - RECENT).length })).filter((f) => f.n).sort((a, b) => b.n - a.n).map((f) => f.type);
   const weeks = ageOf(child, now).weeks;
   // Brei beginnt frühestens mit dem fünften Monat, siehe docs/QUELLEN.md
-  const usual = weeks < 17 ? FEEDS.slice(0, 2) : weeks < 52 ? FEEDS : [...FEEDS].reverse();
+  const meals = eatsMeals(child, now);
+  const usual = weeks < 17 && !meals ? FEEDS.slice(0, 2) : meals ? [...FEEDS].reverse() : FEEDS;
   const feeds = [...used, ...usual.filter((type) => !used.includes(type))];
 
   const last = (/** @type {(e:Event)=>boolean} */ ok) => mine.filter((e) => e.end != null && ok(e)).at(-1);
@@ -183,7 +188,7 @@ export function widgetOf(store, { child, status }, now, others) {
     if (e) times[key] = when(e.start, now);
   }
   const side = suggestedSide(store.events, child.id);
-  const fed = lastFeed?.type === 'bottle' ? `${lastFeed.data.ml} ml, ` : lastFeed?.type === 'breast' && side ? `${SIDE[side].toLowerCase()} dran, ` : '';
+  const fed = lastFeed?.type === 'bottle' ? `${lastFeed.data.ml} ml, ` : lastFeed?.type === 'breast' && side ? `${SIDE[side].toLowerCase()} dran, ` : lastFeed?.data.meal ? `${MEAL[lastFeed.data.meal]}, ` : '';
   const facts = [
     lastFeed ? { tone: lastFeed.type, text: fed + times[lastFeed.type] } : null,
     times.wet ? { tone: 'wet', text: times.wet } : null,
@@ -194,11 +199,14 @@ export function widgetOf(store, { child, status }, now, others) {
   const today = startOfDay(now);
   // Nickerchen von heute und die letzte Nacht, ohne den laufenden Schlaf
   const sleeps = done.filter((e) => e.type === 'sleep' && doneAt(e) >= today);
-  const before = sleeps.reduce((a, e) => a + /** @type {number} */ (e.end) - Math.max(today, e.start), 0);
+  const past = dayStats(child, done, today, now, status.model);
+  const before = past.sleepDay + past.sleepNight;
 
   const s = dayStats(child, store.events, today, now, status.model);
   const slept = s.sleepDay + s.sleepNight;
-  const sum = [slept >= MIN && status.state !== 'asleep' ? `${duration(slept)} geschlafen` : '', s.feeds ? `${s.feeds}-mal getrunken` : '', s.diapers ? `${s.diapers} ${s.diapers === 1 ? 'Windel' : 'Windeln'}` : ''].filter(Boolean).join(', ');
+  const ate = s.solids ? `${s.solids}-mal gegessen` : '';
+  const drank = s.feeds ? `${s.feeds}-mal getrunken` : '';
+  const sum = [slept >= MIN && status.state !== 'asleep' ? `${duration(slept)} geschlafen` : '', ...(meals ? [ate, drank] : [drank, ate]), s.diapers ? `${s.diapers} ${s.diapers === 1 ? 'Windel' : 'Windeln'}` : ''].filter(Boolean).join(', ');
 
   const round = (/** @type {number} */ t) => Math.round(t / (5 * MIN)) * 5 * MIN;
   const steps = stepsOf(child, store.events, status, now, store.children.length > 1 ? child.name : '');
@@ -215,13 +223,16 @@ export function widgetOf(store, { child, status }, now, others) {
     times,
     // Was gerade läuft, steht schon oben
     recent: logOf(done, now),
-    ago: agoOf(done, status, now, !!feed),
+    ago: agoOf(done, status, now, !!feed, foodName(child, now)),
     nights: {
       sum: before >= MIN ? `${status.state === 'asleep' ? 'Davor heute' : 'Heute'} ${duration(before)}` : '',
       rows: sleeps.slice(0, 8).map((e) => ({ text: `${clock(e.start)} bis ${clock(/** @type {number} */ (e.end))}`, short: clock(e.start), when: duration(/** @type {number} */ (e.end) - e.start) })),
     },
     week: weekOf(child, mine, status, now),
     feeds,
+    // Name der Taste und, bei Mahlzeiten, ab wann welche dran ist
+    food: foodName(child, now),
+    meals: meals ? mealPlan(mine, child.id, now).map(([at, meal]) => [at, meal, MEAL[meal]]) : [],
     feed: feed ? { id: feed.id, side: open?.side ?? null, other: open ? SIDE[open.side === 'L' ? 'R' : /** @type {'L'} */ ('L')] : '', title: open ? `Trinkt ${SIDE[/** @type {'L'} */ (open.side)].toLowerCase()}` : 'Stillen, Pause', base: open ? now - totals.L - totals.R : 0, held: open ? 0 : totals.L + totals.R } : null,
     side: side ?? '',
     bottle: { ml: bottle?.ml ?? store.settings.bottleMl, what: bottle?.what ?? store.settings.bottleKind },

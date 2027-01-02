@@ -1,6 +1,7 @@
 import { html } from '../../vendor/preact-htm.js';
 import * as native from '../native.js';
 import { Badge } from './icons.js';
+import { foodName } from '../food.js';
 import { Sheet, useApp } from './common.js';
 
 /** Dieselben Namen wie in Widgets.Kind */
@@ -19,7 +20,9 @@ const SINGLE = /** @type {const} */ ([['sleep', 'Schlaf'], ['breast', 'Stillen']
 
 /** Auswahl der Widgets für den Startbildschirm. */
 export function WidgetsSheet() {
-  const { closeSheet } = useApp();
+  const { store, now, closeSheet } = useApp();
+  const food = store.child ? foodName(store.child, now) : 'Brei';
+  const single = SINGLE.map(([key, name]) => [key, key === 'solid' ? food : name]);
   const can = native.canPinWidget();
   const shade = document.documentElement.dataset.theme === 'light' ? 'hell' : 'dunkel';
   return html`<${Sheet} title="Widgets" onClose=${closeSheet}>
@@ -28,8 +31,8 @@ export function WidgetsSheet() {
       <img src=${`img/widget-${w.key}-${shade}.webp`} alt="" class=${`shot-${w.key}`} />
       <div><h3>${w.name}</h3><p>${w.text}</p><small>${w.more}</small></div>
       ${can ? html`<button class="secondary" aria-label=${`${w.name} hinzufügen`} onClick=${() => native.pinWidget(w.key)}>Hinzufügen</button>` : null}</li>`)}
-      <li><div><h3>Einzelne Tasten</h3><p>${can ? 'Antippen legt die Taste als eigenes Widget hin' : 'Jede Taste als eigenes Widget'}, nur ein Feld groß.</p><small>Flasche mit der üblichen Menge, Stillen mit der Seite, die dran ist</small></div>
-        <ul class="singles">${SINGLE.map(([key, name]) => html`<li>${can
+      <li><div><h3>Einzelne Tasten</h3><p>${can ? 'Antippen legt die Taste als eigenes Widget hin' : 'Jede Taste als eigenes Widget'}, nur ein Feld groß.</p><small>Flasche mit der üblichen Menge, Stillen mit der Seite, die dran ist, Essen mit der passenden Mahlzeit</small></div>
+        <ul class="singles">${single.map(([key, name]) => html`<li>${can
           ? html`<button aria-label=${`Taste ${name} hinzufügen`} onClick=${() => native.pinWidget(`one-${key}`)}><${Badge} tone=${key} size=${54} /><b>${name}</b></button>`
           : html`<span><${Badge} tone=${key} size=${54} /><b>${name}</b></span>`}</li>`)}</ul></li></ul>
     <p class="quiet">Die Tasten tragen sofort ein, ohne die App zu öffnen. Vertippt? Die Taste zeigt danach einige Sekunden „Zurück“.</p>

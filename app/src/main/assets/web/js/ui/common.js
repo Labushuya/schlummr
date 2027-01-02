@@ -1,6 +1,7 @@
 import { html, createContext, useContext, useEffect, useRef, useState } from '../../vendor/preact-htm.js';
 import { clock, dateOf, dayName, duration, startOfDay, MIN } from '../time.js';
 import { AMOUNT, BOTTLE, PUMP, STOOL, TEXTURE, careTitle, cm, kg } from '../labels.js';
+import { solidName } from '../food.js';
 import { degrees, partName, planText } from '../health.js';
 import { sideTotals } from '../rhythm.js';
 import { Badge, Icon } from './icons.js';
@@ -74,7 +75,7 @@ export function describe(e, now) {
     case 'bottle':
       return { ...base, title: `Flasche, ${e.data.ml} ml`, detail: BOTTLE[e.data.what] ?? '' };
     case 'solid':
-      return { ...base, title: e.data.food ? `Brei, ${e.data.food}` : 'Brei', detail: AMOUNT[e.data.amount] ?? '' };
+      return { ...base, title: [solidName(e), e.data.food].filter(Boolean).join(', '), detail: AMOUNT[e.data.amount] ?? '' };
     case 'diaper':
       return { ...base, title: { both: 'Windel klein und groß', dirty: 'Windel groß', wet: 'Windel klein', dry: 'Windel trocken' }[/** @type {'wet'} */ (tone)], detail: [e.data.color && STOOL[e.data.color]?.name, e.data.texture && TEXTURE[e.data.texture]].filter(Boolean).join(', ') };
     case 'pump':

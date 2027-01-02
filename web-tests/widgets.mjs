@@ -14,7 +14,7 @@ function scene(name, at, state, more, extra) {
   const now = new Date(at).getTime();
   const s = new Store(() => now);
   s.settings.deviceId = 'test';
-  s.commit(seed(now, '2026-09-15', { state }));
+  s.commit(seed(now, '2026-09-15', { state }).filter((e) => e.kind === 'child' || e.start <= now));
   s.set({ currentChild: 'kind-1' });
   more?.(s, now);
   return { name, now, state: buildLive(s, kidsOf(s, now), now).widget, ...extra };
@@ -36,6 +36,11 @@ const list = [
     s.set({ currentChild: 'kind-1' });
   }, { panel: { mode: 'breast' } }),
   scene('trinkt', '2026-12-30T15:20:05', 'awake', (s, now) => s.startBreast('kind-1', 'L', now - 7 * MIN)),
+  scene('Essen', '2026-12-30T12:20:05', 'awake', (s, now) => {
+    s.saveChild({ ...s.child, birth: '2025-05-15' });
+    for (const e of [...s.records.values()]) if (e.type === 'breast') s.remove(e.id);
+    for (let d = 0; d < 9; d++) for (const [meal, food, h] of [['breakfast', 'Brot mit Frischkäse', 4.5], ['dinner', 'Nudeln mit Tomatensoße und Erbsen', 18]]) s.add('kind-1', 'solid', now - d * 24 * 60 * MIN - h * 60 * MIN, now - d * 24 * 60 * MIN - h * 60 * MIN, { food, amount: 'lots', meal });
+  }),
   scene('Brei', '2026-12-30T15:20:05', 'awake', (s, now) => { for (let d = 0; d < 9; d++) s.add('kind-1', 'solid', now - d * 24 * 60 * MIN - 3 * 60 * MIN, now - d * 24 * 60 * MIN - 3 * 60 * MIN, { food: 'Pastinake mit Kartoffel', amount: 'lots' }); }, { panel: { mode: 'solid' } }),
 ];
 // Ganz neu

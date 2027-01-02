@@ -1,10 +1,10 @@
 import { html, useState } from '../../vendor/preact-htm.js';
 import { DAY, HOUR, MIN, addDays, dayName, dayShort, duration, startOfDay } from '../time.js';
-import { ageOf, dayStats, last24h, normsAt } from '../rhythm.js';
+import { ageOf, averages, dayStats, last24h, normsAt } from '../rhythm.js';
+import { eatsMeals, foodName } from '../food.js';
 import { cm, kg } from '../labels.js';
 import { Choice, useApp, useWidth } from './common.js';
 
-const avg = (/** @type {number[]} */ xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const de = (/** @type {number} */ n) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
 
 /** Balken pro Tag, gestapelt. @param {{days:any[], series:{key:string, cls:string, name:string, val:(d:any)=>number}[], max:number, band?:[number,number], unit:number, sel:number, onSel:(i:number)=>void, label:string}} p */
@@ -113,8 +113,11 @@ export function Stats() {
   if (!first) {
     return html`<main class="page"><h1>Auswertung</h1><p class="quiet empty">Nach dem ersten vollen Tag stehen hier Schlafzeiten, Mahlzeiten und Windeln im Überblick.</p></main>`;
   }
-  // Durchschnitt nur über volle Tage mit Einträgen, sonst verfälscht der angefangene Tag.
-  const full = days.filter((d) => d.day < today && d.day > startOfDay(first.start) && (d.sleepDay + d.sleepNight > 0 || d.feeds > 0 || d.diapers > 0));
+  const { mean, full } = averages(days, store.events, child.id, now);
+  const mid = (/** @type {number|null} */ v) => (v == null ? '' : `, im Schnitt ${de(v)}`);
+  const ate = days.some((x) => x.solids);
+  const drank = days.some((x) => x.feeds);
+  const meals = eatsMeals(child, now);
   const age = ageOf(child, now);
   const n = normsAt(age.rhythmWeeks);
   const i = sel != null && sel < days.length ? sel : days.length - 1;
@@ -122,8 +125,9 @@ export function Stats() {
   const l = last24h(store.events, child.id, now);
   const total = (/** @type {any} */ x) => (x.sleepDay + x.sleepNight) / HOUR;
   const sides = full.reduce((a, x) => ({ L: a.L + x.left, R: a.R + x.right }), { L: 0, R: 0 });
-  const maxFeed = Math.max(6, ...days.map((x) => x.feeds));
+  const maxFeed = Math.max(6, ...days.map((x) => x.feeds + x.solids));
   const maxDiaper = Math.max(6, ...days.map((x) => x.wet + x.dirty));
+  const pumped = full.filter((x) => x.pumps);
   const maxPump = Math.max(200, Math.ceil(Math.max(...days.map((x) => x.pumped)) / 200) * 200);
   const pick = (/** @type {number} */ k) => setSel(k);
 
@@ -131,22 +135,22 @@ export function Stats() {
     <h1>Auswertung</h1>
     <${Choice} label="Zeitraum" value=${range} onChange=${(/** @type {number} */ v) => { setRange(v); setSel(null); }} options=${[[7, '7 Tage'], [14, '14 Tage'], [30, '30 Tage']]} />
 
-    <p class="sum">Letzte 24 Stunden: ${duration(l.sleep)} Schlaf, ${l.feeds}-\u2060mal getrunken, ${l.wet} nasse Windeln, ${l.dirty}-\u2060mal groß.
+    <p class="sum">Letzte 24 Stunden: ${duration(l.sleep)} Schlaf, ${l.feeds || !l.solids ? html`${l.feeds}-\u2060mal getrunken, ` : null}${l.solids ? html`${l.solids}-\u2060mal gegessen, ` : null}${l.wet} nasse Windeln, ${l.dirty}-\u2060mal groß.
       ${age.days >= 6 && age.days < 56 ? html`<span class="quiet"> Üblich in diesem Alter: 8 bis 12 Mahlzeiten und etwa 5 bis 6 nasse Windeln. Deutlich weniger, obwohl alles eingetragen ist? Dann Hebamme oder Kinderarztpraxis anrufen.</span>` : null}</p>
 
     <div class="cols"><section><h2>Schlafzeiten</h2>
       <${Raster} days=${days} sel=${i} onSel=${pick} />
       <ul class="legend"><li><i class="night"></i>Nacht</li><li><i class="day"></i>Tag</li></ul></section>
 
-    <section><h2>Schlaf pro Tag${full.length ? `, im Schnitt ${de(avg(full.map(total)))} h` : ''}</h2>
+    <section><h2>Schlaf pro Tag${mid(mean('sleep', total))}${mean('sleep', total) == null ? '' : ' h'}</h2>
       <${Bars} label="Schlafstunden pro Tag" days=${days} max=${24} unit=${6} band=${[n.totalLo, n.totalHi]} sel=${i} onSel=${pick}
         series=${[{ key: 'n', cls: 'night', name: 'Nacht', val: (/** @type {any} */ x) => x.sleepNight / HOUR }, { key: 'd', cls: 'day', name: 'Tag', val: (/** @type {any} */ x) => x.sleepDay / HOUR }]} />
       <p class="quiet small">Das getönte Band zeigt den üblichen Bereich von ${n.totalLo} bis ${n.totalHi} Stunden.</p></section>
 
-    <section><h2>Mahlzeiten pro Tag${full.length ? `, im Schnitt ${de(avg(full.map((x) => x.feeds)))}` : ''}</h2>
+    <section><h2>Mahlzeiten pro Tag${mid(mean('food', (x) => x.feeds + x.solids))}</h2>
       <${Bars} label="Mahlzeiten pro Tag" days=${days} max=${Math.ceil(maxFeed / 3) * 3} unit=${3} sel=${i} onSel=${pick}
-        series=${[{ key: 'b', cls: 'breast', name: 'Stillen', val: (/** @type {any} */ x) => x.breast }, { key: 'f', cls: 'bottle', name: 'Flasche', val: (/** @type {any} */ x) => x.bottles }]} />
-      <ul class="legend"><li><i class="breast"></i>Stillen</li><li><i class="bottle"></i>Flasche</li></ul>
+        series=${[{ key: 'b', cls: 'breast', name: 'Stillen', val: (/** @type {any} */ x) => x.breast }, { key: 'f', cls: 'bottle', name: 'Flasche', val: (/** @type {any} */ x) => x.bottles }, { key: 's', cls: 'solid', name: foodName(child, now), val: (/** @type {any} */ x) => x.solids }]} />
+      <ul class="legend">${drank || !ate ? html`<li><i class="breast"></i>Stillen</li><li><i class="bottle"></i>Flasche</li>` : null}${ate ? html`<li><i class="solid"></i>${foodName(child, now)}</li>` : null}</ul>
       ${sides.L + sides.R > 0 ? html`<p class="quiet small">Stillzeit links ${Math.round((sides.L / (sides.L + sides.R)) * 100)} %, rechts ${Math.round((sides.R / (sides.L + sides.R)) * 100)} %.</p>` : null}</section>
 
     <section><h2>Windeln pro Tag</h2>
@@ -155,7 +159,7 @@ export function Stats() {
       <ul class="legend"><li><i class="wet"></i>Klein</li><li><i class="dirty"></i>Groß</li></ul>
       <p class="quiet small">Eine Windel mit beidem zählt einmal klein und einmal groß.</p></section>
 
-    ${days.some((x) => x.pumps) ? html`<section><h2>Abgepumpt pro Tag${full.some((x) => x.pumps) ? `, im Schnitt ${Math.round(avg(full.filter((x) => x.pumps).map((x) => x.pumped)))} ml` : ''}</h2>
+    ${days.some((x) => x.pumps) ? html`<section><h2>Abgepumpt pro Tag${pumped.length ? `, im Schnitt ${Math.round(pumped.reduce((a, x) => a + x.pumped, 0) / pumped.length)} ml` : ''}</h2>
       <${Bars} label="Abgepumpte Milch pro Tag in ml" days=${days} max=${maxPump} unit=${maxPump / 2} sel=${i} onSel=${pick} series=${[{ key: 'p', cls: 'pump', name: 'Abgepumpt', val: (/** @type {any} */ x) => x.pumped }]} /></section>` : null}
     <${Growth} /></div>
 
@@ -164,9 +168,9 @@ export function Stats() {
         <div><dt>Nachtschlaf</dt><dd>${duration(d.sleepNight)}</dd></div>
         <div><dt>Tagschlaf</dt><dd>${duration(d.sleepDay)}${d.naps ? `, ${d.naps} Nickerchen` : ''}</dd></div>
         <div><dt>Längster Schlaf</dt><dd>${d.longest ? duration(d.longest) : 'keiner'}</dd></div>
-        <div><dt>Gestillt</dt><dd>${d.breast}-\u2060mal${d.left + d.right > 0 ? `, links ${Math.round(d.left / MIN)} min, rechts ${Math.round(d.right / MIN)} min` : ''}</dd></div>
-        <div><dt>Flasche</dt><dd>${d.bottles}-\u2060mal${d.ml ? `, ${d.ml} ml` : ''}</dd></div>
-        ${d.solids ? html`<div><dt>Brei</dt><dd>${d.solids}-\u2060mal</dd></div>` : null}
+        ${drank || !meals ? html`<div><dt>Gestillt</dt><dd>${d.breast}-\u2060mal${d.left + d.right > 0 ? `, links ${Math.round(d.left / MIN)} min, rechts ${Math.round(d.right / MIN)} min` : ''}</dd></div>
+        <div><dt>Flasche</dt><dd>${d.bottles}-\u2060mal${d.ml ? `, ${d.ml} ml` : ''}</dd></div>` : null}
+        ${d.solids || meals ? html`<div><dt>${foodName(child, d.day)}</dt><dd>${d.solids}-\u2060mal</dd></div>` : null}
         ${d.pumps ? html`<div><dt>Abgepumpt</dt><dd>${d.pumps}-\u2060mal, ${d.pumped} ml</dd></div>` : null}
         <div><dt>Windeln</dt><dd>${d.wet} klein, ${d.dirty} groß</dd></div>
       </dl>

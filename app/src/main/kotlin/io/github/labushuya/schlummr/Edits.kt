@@ -81,6 +81,13 @@ object Edits {
         return segments
     }
 
+    /** Brei oder Mahlzeit. @param meals ab wann welche Mahlzeit dran ist, leer bei Brei, siehe mealPlan() in js/food.js */
+    fun solid(amount: String, meals: JSONArray?, now: Long): JSONObject {
+        val data = JSONObject().put("food", "").put("amount", amount)
+        val meal = (0 until (meals?.length() ?: 0)).map { meals!!.getJSONArray(it) }.lastOrNull { it.getLong(0) <= now }?.getString(1)
+        return if (meal == null) data else data.put("meal", meal)
+    }
+
     /** Liegt die Tagesminute in der Spanne [from, to), auch über Mitternacht? */
     fun inBand(minute: Int, from: Int, to: Int): Boolean =
         if (from <= to) minute in from until to else minute >= from || minute < to

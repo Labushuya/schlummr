@@ -264,10 +264,10 @@ p.center { text-align: center; }
 .last.empty { padding: 16px 18px; max-width: none; }
 .last-main { display: flex; align-items: center; gap: 12px; text-align: left; min-height: 44px; width: 100%; }
 .last-main span:last-child { display: flex; flex-direction: column; min-width: 0; }
-.last-row { display: flex; align-items: center; }
-.last-row .last-main { flex: 1; min-width: 0; }
+.last-row { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.last-row .last-main { flex: 1 1 10.5em; width: auto; min-width: 0; }
 .last-row .round { width: 44px; height: 44px; color: var(--muted); }
-.last-main b { font-weight: 640; font-size: 1.0625rem; }
+.last-main b { font-weight: 640; font-size: 1.0625rem; overflow-wrap: anywhere; }
 .last-main small { color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { min-height: 44px; padding: 0 8px; font-size: 1rem; border-radius: 13px; background: var(--raised); display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 auto; max-width: 100%; line-height: 1.2; }
@@ -519,6 +519,7 @@ input[type='range'] { width: 100%; height: 40px; accent-color: var(--sleep); bac
 .legend .light { background: var(--line); }
 .legend .breast { background: var(--breast); }
 .legend .bottle { background: var(--bottle); }
+.legend .solid { background: var(--solid); }
 .legend .wet { background: var(--wet); }
 .legend .dirty { background: var(--dirty); }
 .sources .link { font-size: 0.9375rem; padding: 6px 0; }
@@ -533,6 +534,7 @@ input[type='range'] { width: 100%; height: 40px; accent-color: var(--sleep); bac
 .bar .day { fill: var(--sleep-soft); }
 .bar .breast { fill: var(--breast); }
 .bar .bottle { fill: var(--bottle); }
+.bar .solid { fill: var(--solid); }
 .bar .wet { fill: var(--wet); }
 .bar .dirty { fill: var(--dirty); }
 .bar .pump { fill: var(--pump); }

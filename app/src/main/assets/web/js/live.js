@@ -2,6 +2,7 @@
 
 import { MIN, HOUR, addDays, clock, duration, startOfDay } from './time.js';
 import { SIDE } from './labels.js';
+import { FEEDS, eatsMeals } from './food.js';
 import { careItems, careState, eveOf, medState } from './health.js';
 import { ageOf, inNight, positionFactor, sideTotals, statusOf } from './rhythm.js';
 import { widgetOf } from './widget.js';
@@ -98,9 +99,10 @@ function addKid(live, store, kid, now) {
       `Schlaffenster etwa ${clock(status.next.from)} bis ${clock(status.next.to)}`);
   }
   if (s.feedHours > 0 && !feed && wants(store, 'feedFor', child, now)) {
-    const last = store.lastOf(child.id, ['breast', 'bottle']);
+    // Auch Brei und Essen machen satt, ein probierter Löffel nicht
+    const last = store.lastOf(child.id, [...FEEDS], (e) => e.data.amount !== 'taste');
     const at = last ? last.start + s.feedHours * HOUR : 0;
-    if (last && (s.feedNight || !inNight(at, m.bed, m.morning))) remind(`feed.${child.id}`, at, `${child.name}: Zeit zum Trinken?`, `Die letzte Mahlzeit begann um ${clock(last.start)}.`, 'feed');
+    if (last && (s.feedNight || !inNight(at, m.bed, m.morning))) remind(`feed.${child.id}`, at, `${child.name}: ${eatsMeals(child, now) ? 'Zeit für die nächste Mahlzeit?' : 'Zeit zum Trinken?'}`, `Die letzte Mahlzeit begann um ${clock(last.start)}.`, 'feed');
   }
   for (const plan of store.plans(child.id)) {
     const p = plan.data;

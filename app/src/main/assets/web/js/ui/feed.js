@@ -1,6 +1,7 @@
 import { html, useState } from '../../vendor/preact-htm.js';
 import { clock, stopwatch } from '../time.js';
 import { sideTotals, suggestedSide } from '../rhythm.js';
+import { MEAL, eatsMeals, foodName, mealAt } from '../food.js';
 import { AMOUNT, BOTTLE, SIDE } from '../labels.js';
 import { haptic } from '../native.js';
 import { Choice, Sheet, Stepper, useApp } from './common.js';
@@ -56,19 +57,27 @@ export function BottleSheet() {
   <//>`;
 }
 
+/** Brei, und für größere Kinder richtige Mahlzeiten. */
 export function SolidSheet() {
   const { store, now, closeSheet } = useApp();
-  const id = store.child?.id ?? '';
+  const child = store.child;
+  const id = child?.id ?? '';
+  const meals = !!child && eatsMeals(child, now);
+  const [meal, setMeal] = useState(() => mealAt(store.events, id, now));
   const [food, setFood] = useState('');
   const [amount, setAmount] = useState('some');
-  const recent = [...new Set(store.events.filter((e) => e.type === 'solid' && e.child === id && e.data.food).map((e) => e.data.food).reverse())].slice(0, 6);
+  // Zuletzt gegessen, bei Mahlzeiten zuerst, was es sonst um diese Zeit gibt
+  const eaten = store.events.filter((e) => e.type === 'solid' && e.child === id && e.data.food).reverse();
+  const same = (/** @type {any} */ e) => meals && e.data.meal === meal;
+  const recent = [...new Set([...eaten.filter(same), ...eaten.filter((e) => !same(e))].map((e) => e.data.food))].slice(0, 6);
   const save = () => {
     haptic();
-    store.add(id, 'solid', now, now, { food: food.trim(), amount });
+    store.add(id, 'solid', now, now, { food: food.trim(), amount, ...(meals ? { meal } : {}) });
     closeSheet();
   };
-  return html`<${Sheet} title="Brei" tone="solid" onClose=${closeSheet}>
-    <label class="field"><span>Was gab es?</span><input type="text" value=${food} placeholder="zum Beispiel Karotte" maxlength="80" onInput=${(/** @type {any} */ e) => setFood(e.target.value)} /></label>
+  return html`<${Sheet} title=${child ? foodName(child, now) : 'Brei'} tone="solid" onClose=${closeSheet}>
+    ${meals ? html`<${Choice} label="Mahlzeit" value=${meal} onChange=${setMeal} options=${Object.entries(MEAL)} />` : null}
+    <label class="field"><span>Was gab es?</span><input type="text" value=${food} placeholder=${meals ? 'zum Beispiel Nudeln' : 'zum Beispiel Karotte'} maxlength="80" onInput=${(/** @type {any} */ e) => setFood(e.target.value)} /></label>
     ${recent.length ? html`<div class="pills">${recent.map((f) => html`<button class=${f === food ? 'on' : ''} onClick=${() => setFood(f)}>${f}</button>`)}</div>` : null}
     <${Choice} label="Menge" value=${amount} onChange=${setAmount} options=${Object.entries(AMOUNT)} />
     <button class="primary" data-tone="solid" onClick=${save}>Eintragen</button>

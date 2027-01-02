@@ -43,7 +43,9 @@
     <string name="w_say_wake">Aufgewacht eintragen</string>
     <string name="w_say_breast">Stillen starten</string>
     <string name="w_say_bottle">Flasche eintragen</string>
-    <string name="w_say_solid">Brei eintragen</string>
+    <string name="w_say_food">%s eintragen</string>
+    <string name="w_ate">Gegessen</string>
+    <string name="w_drank">Getrunken</string>
     <string name="w_say_wet">Windel klein eintragen</string>
     <string name="w_say_dirty">Windel groß eintragen</string>
     <string name="w_say_undo">Letzten Eintrag rückgängig machen</string>
@@ -78,8 +80,8 @@
     <string name="w_one_breast_text">Startet und beendet das Stillen</string>
     <string name="w_one_bottle_name">Taste Flasche</string>
     <string name="w_one_bottle_text">Trägt die übliche Menge ein, größer gezogen mit Auswahl</string>
-    <string name="w_one_solid_name">Taste Brei</string>
-    <string name="w_one_solid_text">Trägt Brei ein, größer gezogen mit Auswahl</string>
+    <string name="w_one_solid_name">Taste Essen</string>
+    <string name="w_one_solid_text">Trägt Brei oder die Mahlzeit ein, größer gezogen mit Auswahl</string>
     <string name="w_one_wet_name">Taste Klein</string>
     <string name="w_one_wet_text">Trägt eine kleine Windel ein</string>
     <string name="w_one_dirty_name">Taste Groß</string>

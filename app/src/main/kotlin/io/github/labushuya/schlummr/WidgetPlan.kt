@@ -35,7 +35,8 @@ sealed class Part {
     class Since(val at: Long, val align: Align) : Part()
 
     /** Runde Taste. Der Platz ist die Fläche zum Tippen, `dot` der sichtbare Kreis darin. */
-    class Button(val key: String, val command: String, val dot: Box) : Part()
+    /** @param icon Zeichen auf der Taste, meist dasselbe wie key */
+    class Button(val key: String, val command: String, val dot: Box, val icon: String = key) : Part()
     class Pill(val text: String, val command: String, val usual: String) : Part()
     class Dot(val key: String) : Part()
     class Icon(val key: String) : Part()
@@ -102,6 +103,15 @@ class Face(
         else -> listOf("$label $value", "${step?.optString("tag")} $value", "${step?.optString("mini")} $value")
     }.ifEmpty { listOf("") }
     val others = text("others")
+    /** „Brei“ oder „Essen“, je nach Alter */
+    val food = text("food").ifEmpty { word(R.string.w_solid) }
+    private val meals = this.state?.optJSONArray("meals")?.let { a -> (0 until a.length()).map { a.getJSONArray(it) } } ?: emptyList()
+
+    /** Welche Mahlzeit gerade dran ist, leer bei Brei. */
+    val meal = meals.lastOrNull { it.getLong(0) <= now }?.getString(2).orEmpty()
+
+    /** Ab dann steht etwas anderes da. */
+    val turns = steps.map { it.optLong("at") } + meals.map { it.getLong(0) }
     val sleepKey = if (asleep) "wake" else "sleep"
     private val feeds = this.state?.optJSONArray("feeds")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: listOf("breast", "bottle")
 
@@ -336,17 +346,22 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
     /** Ohne Platz für die Auswahl trägt die Taste direkt ein, was üblich ist. Dann steht das auch darauf. */
     private fun direct(key: String, room: Box) = key in Face.FEEDS && !panelFits(key, room.w, room.h)
 
+    /** Wann zuletzt. Steht auf der Taste die Mahlzeit, die sie einträgt, gehörte die Uhrzeit darunter zu einer anderen. */
+    private fun time(key: String, room: Box) = if (key == "solid" && direct(key, room) && face.meal.isNotEmpty()) "" else face.time(key)
+
     private fun name(key: String, room: Box): String = when {
+        key == "sleep" && face.since > 0 -> face.word(R.string.w_wake)
+        key == "wake" -> face.word(R.string.w_sleeping)
         face.undoes(key) -> face.word(R.string.w_undo)
         direct(key, room) && key == "bottle" -> "${face.state?.optJSONObject("bottle")?.optInt("ml") ?: 90} ml"
         direct(key, room) && key == "breast" && face.text("side").isNotEmpty() -> face.word(if (face.text("side") == "L") R.string.side_left else R.string.side_right)
+        direct(key, room) && key == "solid" && face.meal.isNotEmpty() -> face.meal
+        key == "solid" -> face.food
         else -> face.word(
             when (key) {
                 "sleep" -> R.string.w_sleep
-                "wake" -> R.string.w_wake
                 "breast" -> R.string.w_breast
                 "bottle" -> R.string.w_bottle
-                "solid" -> R.string.w_solid
                 "wet" -> R.string.w_wet
                 "dirty" -> R.string.w_dirty
                 "swap" -> R.string.w_swap
@@ -355,13 +370,23 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
         )
     }
 
+    /**
+     * Beim Schlaf zeigt die Taste, was gerade ist: Auge zu, solange das Kind schläft, sonst offen. Auch gleich nach dem Tipp,
+     * ein zweiter Tipp nimmt ihn dann zurück. Alle anderen Tasten zeigen so lange den Pfeil.
+     */
+    private fun key(key: String, command: String, dot: Box) = when (key) {
+        "sleep" -> Part.Button(key, command, dot, "wake")
+        "wake" -> Part.Button(key, command, dot, "sleep")
+        else -> Part.Button(if (command == "UNDO") "undo" else key, command, dot)
+    }
+
     private fun command(key: String, room: Box) = if (face.undoes(key)) "UNDO" else key.uppercase() + if (direct(key, room)) "NOW" else ""
 
     /** Kreis, darunter Name und letzte Uhrzeit, soweit die Höhe reicht. @param names alle Namen der Zeile, damit sie gleich groß sind */
     private fun button(cell: Box, key: String, room: Box, names: List<String>) {
         val max = min(cell.w * 0.27f, 15f) * min(fs, 1.25f)
         val label = names.minOfOrNull { size(it, cell.w - 2, max, true) } ?: 0f
-        val time = face.time(key)
+        val time = time(key, room)
         val anyTime = TIMED.any { face.time(it).isNotEmpty() }
         val labelHigh = label * LINE
         val timeHigh = label * 0.92f * LINE
@@ -371,7 +396,7 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
         val d = min(min(if (names.isEmpty()) cell.w else max(cell.w * 0.88f, 40f), cell.h - text), BIG)
         val top = cell.y + (cell.h - d - text) / 2
         val dot = Box(cell.x + (cell.w - d) / 2, top, d, d)
-        put(cell, Part.Button(if (face.undoes(key)) "undo" else key, command(key, room), dot))
+        put(cell, key(key, command(key, room), dot))
         if (withLabel) put(Box(cell.x + 1, dot.bottom + 2, cell.w - 2, labelHigh), Part.Text(name(key, room), Ink.STRONG, Align.CENTER))
         if (withTime && time.isNotEmpty() && !face.undoes(key)) line(Box(cell.x + 1, dot.bottom + 2 + labelHigh + 1, cell.w - 2, timeHigh), time, 15f, Ink.SOFT, Align.CENTER)
     }
@@ -774,16 +799,15 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
         }
         val ticking = key != "done" || face.ticking
         val sleeps = key == "sleep" || key == "wake"
-        val info = if (sleeps) face.lines.filter { face.feed == null } else listOf(face.time(if (key == "done") "breast" else key))
-        val undo = face.undoes(if (key == "done") "swap" else key)
-        val shownKey = if (undo) "undo" else key
-        val act = if (undo) "UNDO" else command(key, a)
-        // Beim Schlaf steht unter der Taste, was gerade ist, sonst läse sich „Wach 26:24“ wie wach seit 26 Minuten
+        val info = if (sleeps) face.lines.filter { face.feed == null } else listOf(time(if (key == "done") "breast" else key, a))
+        val back = face.undoes(if (key == "done") "swap" else key)
+        val undo = back && !sleeps
+        val act = if (back) "UNDO" else command(key, a)
         val label = if (undo) face.word(R.string.w_undo) else if (sleeps && face.nap.isNotEmpty()) face.nap else name(key, a)
         if (a.w >= a.h * 1.35f && a.w >= 96) {
             val d = min(min(a.h, BIG), a.w * 0.44f)
             val dot = Box(a.x + 2, a.y + (a.h - d) / 2, d, d)
-            put(Box(0f, 0f, w, h), Part.Button(shownKey, act, dot))
+            put(Box(0f, 0f, w, h), key(key, act, dot))
             val t = Box(dot.right + 10, a.y, a.right - dot.right - 12, a.h).let { it.mid(it.w, min(it.h, 66f * fs)) }
             return stack(t, listOf(Block(0, 14f, 21f * fs, 28f * fs, 1f) { line(it, label, 22f, Ink.STRONG) }) +
                 listOf(Block(1, 14f, 21f * fs, 30f * fs, 1f) { clock(it, timer, ticking, 24f) }).filter { timer > 0 && !undo } +
@@ -791,7 +815,7 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
         }
         stack(a, listOf(Block(0, min(40f, a.h), min(a.w, BIG), min(a.w, BIG * 1.2f)) { b ->
             val d = min(b.h, b.w)
-            put(Box(0f, 0f, w, h), Part.Button(shownKey, act, b.mid(d, d)))
+            put(Box(0f, 0f, w, h), key(key, act, b.mid(d, d)))
         }) + listOf(Block(1, 12f, 17f * fs, 24f * fs, 2f) { line(it, label, 19f, Ink.STRONG, Align.CENTER) }) +
             listOf(Block(2, 12f, 16f * fs, 26f * fs, 0f) { clock(it, timer, ticking, 22f, Align.CENTER) }).filter { timer > 0 && !undo } +
             listOf(Block(3, 12f, 15f * fs, 20f * fs, 0f) { line(it, info, 15f, Ink.SOFT, Align.CENTER) }).filter { info.any { i -> i.isNotBlank() } && !undo })

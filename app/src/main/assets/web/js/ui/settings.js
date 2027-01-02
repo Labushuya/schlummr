@@ -33,6 +33,9 @@ export function ChildFields({ value, onChange, full = false }) {
       <label class="field"><span>Feste Bettzeit</span><input type="time" value=${toTime(value.bedtime)} onInput=${(/** @type {any} */ e) => set({ bedtime: fromTime(e.target.value) })} /></label>
       <label class="field"><span>Der Tag beginnt</span><input type="time" value=${toTime(value.morning ?? 390)} onInput=${(/** @type {any} */ e) => set({ morning: fromTime(e.target.value) })} /></label>
     </div>
+    <div class="field"><span>Beikost heißt</span>
+      <${Choice} label="Beikost heißt" value=${value.food ?? 'auto'} onChange=${(/** @type {string} */ v) => set({ food: v === 'auto' ? null : v })} options=${[['auto', 'Nach Alter'], ['brei', 'Brei'], ['essen', 'Essen']]} />
+      <p class="quiet small">„Essen“ unterscheidet Frühstück, Mittag, Abend und Snack. Nach Alter wechselt die Taste am ersten Geburtstag, in der App und in den Widgets.</p></div>
     <p class="quiet small">Ohne feste Bettzeit startet die App bei ${clockOfMinutes(norm)} (nach Alter) und lernt eure übliche Zeit dazu.</p>` : null}`;
 }
 
@@ -242,10 +245,10 @@ export function RemindSheet() {
     <${Switch} label="Vor dem Schlaffenster" hint="Damit genug Zeit zum Einschlafen bleibt." on=${s.remindSleep} onChange=${(/** @type {boolean} */ remindSleep) => remind(store, { remindSleep })} />
     ${s.remindSleep ? html`<${Choice} label="Vorlauf" value=${s.leadMin} onChange=${(/** @type {number} */ leadMin) => store.set({ leadMin })} options=${[[5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20 min']]} />
       <${ForWhom} kind="sleepFor" label="Vor dem Schlaffenster erinnern für" />` : null}
-    <div class="field"><span>Ans Trinken erinnern, gerechnet ab Beginn der letzten Mahlzeit</span>
-      <${Choice} label="Trinken" value=${s.feedHours} onChange=${(/** @type {number} */ feedHours) => remind(store, { feedHours })} options=${[[0, 'Aus'], [2.5, '2,5 h'], [3, '3 h'], [3.5, '3,5 h'], [4, '4 h']]} /></div>
-    ${s.feedHours > 0 ? html`<${ForWhom} kind="feedFor" label="Ans Trinken erinnern für" />
-      <${Switch} label="Auch nachts ans Trinken erinnern" hint="Von der Bettzeit bis zum Morgen. Soll euer Kind nachts geweckt werden, lass es an." on=${s.feedNight} onChange=${(/** @type {boolean} */ feedNight) => store.set({ feedNight })} />` : null}
+    <div class="field"><span>An die nächste Mahlzeit erinnern, gerechnet ab Beginn der letzten</span>
+      <${Choice} label="Nächste Mahlzeit" value=${s.feedHours} onChange=${(/** @type {number} */ feedHours) => remind(store, { feedHours })} options=${[[0, 'Aus'], [2.5, '2,5 h'], [3, '3 h'], [3.5, '3,5 h'], [4, '4 h']]} /></div>
+    ${s.feedHours > 0 ? html`<${ForWhom} kind="feedFor" label="An die nächste Mahlzeit erinnern für" />
+      <${Switch} label="Auch nachts daran erinnern" hint="Von der Bettzeit bis zum Morgen. Soll euer Kind nachts geweckt werden, lass es an." on=${s.feedNight} onChange=${(/** @type {boolean} */ feedNight) => store.set({ feedNight })} />` : null}
     <${Switch} label="An Vorsorge und Impfungen denken" hint="Zeigt auf „Heute“, welche Untersuchung oder Impfung ansteht." on=${s.careHints} onChange=${(/** @type {boolean} */ careHints) => store.set({ careHints })} />
     <${Switch} label="Nach vergessenen Timern fragen" hint="Wenn Schlaf oder Stillen ungewöhnlich lange läuft." on=${s.remindLong} onChange=${(/** @type {boolean} */ remindLong) => remind(store, { remindLong })} />
     <p class="quiet small">Medikamente erinnern zu ihrer Uhrzeit, Termine am Abend davor. Beides steht unter „Gesundheit“.</p>
@@ -294,7 +297,7 @@ export function Settings() {
   };
   const open = (/** @type {string} */ kind) => () => openSheet({ kind });
   const blocked = (s.remindSleep || s.feedHours > 0) && !native.notificationsAllowed();
-  const reminders = blocked ? 'In Android ausgeschaltet' : [s.remindSleep ? `${s.leadMin} min vor dem Schlaffenster` : '', s.feedHours ? `Trinken nach ${String(s.feedHours).replace('.', ',')} h` : ''].filter(Boolean).join(', ') || 'Aus';
+  const reminders = blocked ? 'In Android ausgeschaltet' : [s.remindSleep ? `${s.leadMin} min vor dem Schlaffenster` : '', s.feedHours ? `Mahlzeit nach ${String(s.feedHours).replace('.', ',')} h` : ''].filter(Boolean).join(', ') || 'Aus';
   const look = [THEMES.find(([k]) => k === s.theme)?.[1], s.redAtNight ? 'nachts Rotlicht' : ''].filter(Boolean).join(', ');
   const update = updater.available;
   const auto = native.backupState();

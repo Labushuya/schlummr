@@ -92,7 +92,8 @@ export function looksDouble(a, b, now) {
     case 'diaper': return gap <= 10 * MIN;
     case 'bottle': return gap <= 15 * MIN;
     case 'pump': return gap <= 15 * MIN;
-    case 'solid': return gap <= 20 * MIN;
+    // Dieselbe Mahlzeit trägt das zweite Handy oft erst nach dem Abräumen ein. Mittagessen und Snack sind zweierlei.
+    case 'solid': return a.data.meal && b.data.meal ? a.data.meal === b.data.meal && gap <= (a.data.meal === 'snack' ? 20 : 60) * MIN : gap <= 20 * MIN;
     case 'growth': return gap <= 60 * MIN;
     case 'temp': return gap <= 5 * MIN;
     // Dasselbe Mittel kurz hintereinander: Hier lohnt sich die Frage besonders

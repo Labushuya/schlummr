@@ -43,7 +43,7 @@ class WidgetPlanTest {
             ),
             "nights" to if (fresh) obj("sum" to "", "rows" to arr()) else obj("sum" to "Davor heute 8 h 02", "rows" to arr(obj("text" to "10:58 bis 11:40", "short" to "10:58", "when" to "42 min"), obj("text" to "08:05 bis 09:20", "short" to "08:05", "when" to "1 h 15"))),
             "week" to obj("days" to days, "mean" to "13 h 23"),
-            "feeds" to arr("breast", "bottle", "solid"), "feed" to feed, "side" to "L", "bottle" to obj("ml" to 120, "what" to "pre"),
+            "feeds" to arr("breast", "bottle", "solid"), "food" to "Essen", "meals" to arr(arr(0L, "lunch", "Mittag"), arr(now + hour, "snack", "Snack")), "feed" to feed, "side" to "L", "bottle" to obj("ml" to 120, "what" to "pre"),
         )
     }
 
@@ -123,6 +123,32 @@ class WidgetPlanTest {
         for (w in 130..900 step 10) for (h in 150..900 step 10) {
             assertTrue("$w x $h", plan(faces.getValue("schläft"), Widgets.Kind.TODAY, w.toFloat(), h.toFloat()).any { it.part is Part.Clock })
         }
+    }
+
+    @Test
+    fun `Das Auge zeigt in jedem Widget und jeder Groesse, was gerade ist`() {
+        val states = listOf("schläft" to "sleep", "wach, zurück" to "wake", "trinkt" to "wake", "neu" to "wake")
+        val undone = mapOf("gerade eingeschlafen" to (face(state(true), undo = "sleep") to "sleep"), "gerade aufgewacht" to (face(state(false), undo = "sleep") to "wake"))
+        for ((name, pair) in states.associate { (n, eye) -> n to (faces.getValue(n) to eye) } + undone) {
+            val (face, eye) = pair
+            var seen = 0
+            for (kind in Widgets.Kind.entries) for (w in listOf(50f, 70f, 134f, 202f, 269f, 340f, 600f)) for (h in listOf(50f, 92f, 186f, 279f, 400f, 700f)) {
+                for (b in plan(face, kind, w, h).mapNotNull { it.part as? Part.Button }.filter { it.key == "sleep" || it.key == "wake" }) {
+                    seen++
+                    assertEquals("$name ${kind.key} ${w}x$h", eye, b.icon)
+                    if (name in undone) assertEquals("ein zweiter Tipp nimmt zurück", "UNDO", b.command)
+                }
+            }
+            assertTrue("$name: $seen", seen > 60)
+        }
+    }
+
+    @Test
+    fun `Essen heisst nach Alter und auf der kleinen Taste nach der Mahlzeit`() {
+        fun texts(kind: Widgets.Kind, w: Float, h: Float) = plan(faces.getValue("schläft"), kind, w, h).mapNotNull { (it.part as? Part.Text)?.text }
+        assertTrue(texts(Widgets.Kind.QUICK, 420f, 110f).toString(), "Essen" in texts(Widgets.Kind.QUICK, 420f, 110f))
+        assertTrue(texts(Widgets.Kind.ONE_SOLID, 70f, 92f).toString(), "Mittag" in texts(Widgets.Kind.ONE_SOLID, 70f, 92f))
+        assertTrue(texts(Widgets.Kind.ONE_SOLID, 200f, 200f).toString(), "Essen" in texts(Widgets.Kind.ONE_SOLID, 200f, 200f))
     }
 
     @Test

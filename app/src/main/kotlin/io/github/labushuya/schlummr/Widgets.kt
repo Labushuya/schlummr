@@ -13,6 +13,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import android.util.SizeF
 import android.util.TypedValue.COMPLEX_UNIT_DIP
 import android.view.View
@@ -90,8 +91,10 @@ object Widgets {
         if (placed.isEmpty()) return schedule(context, 0)
         val brush = Brush(context, face(context))
         for ((kind, ids) in placed) for (id in ids) manager.updateAppWidget(id, brush.views(kind, sizes(manager.getAppWidgetOptions(id))))
+        // Für den Gerätetest: Was auf dem Startbildschirm liegt, lässt sich dort nicht auslesen
+        if (BuildConfig.DEBUG) Log.i("schlummr-widgets", "GEZEICHNET ${placed.values.sumOf { it.size }} ${BuildConfig.VERSION_NAME} Auge ${if (brush.face.asleep) "zu" else "offen"} Essen ${brush.face.food} ${brush.face.meal}")
         // Nächster Moment, ab dem etwas anderes dasteht
-        schedule(context, (brush.face.steps.map { it.optLong("at") } + WidgetTaps.expiry(context) + (brush.face.now + STEP)).filter { it > brush.face.now }.min())
+        schedule(context, (brush.face.turns + WidgetTaps.expiry(context) + (brush.face.now + STEP)).filter { it > brush.face.now }.min())
     }
 
     /** Vorschau mit den eigenen Daten im Dialog „Zum Startbildschirm hinzufügen“. */
@@ -190,9 +193,9 @@ object Widgets {
                     setString(R.id.e, "setTimeZone", zone(p.at))
                 }
                 is Part.Button -> RemoteViews(context.packageName, R.layout.w_e_button).apply {
-                    image(this, R.id.e_dot, dot(p.key), glyph(p.key), p.dot.w * 0.22f)
+                    image(this, R.id.e_dot, dot(p.key), glyph(p.icon), p.dot.w * 0.22f)
                     place(this, R.id.e_dot, R.id.e, Box(p.dot.x - s.box.x, p.dot.y - s.box.y, p.dot.w, p.dot.h), s.box.w, s.box.h)
-                    setContentDescription(R.id.e, context.getString(say(p.key)))
+                    setContentDescription(R.id.e, if (p.key == "solid") context.getString(R.string.w_say_food, face.food) else context.getString(say(if (p.command == "UNDO") "undo" else p.key)))
                     setOnClickPendingIntent(R.id.e, if (face.ready) tap(context, p.command) else open)
                 }
                 is Part.Pill -> RemoteViews(context.packageName, R.layout.w_e_pill).apply {
@@ -319,7 +322,6 @@ object Widgets {
             "wake" -> R.string.w_say_wake
             "breast" -> R.string.w_say_breast
             "bottle" -> R.string.w_say_bottle
-            "solid" -> R.string.w_say_solid
             "wet" -> R.string.w_say_wet
             "dirty" -> R.string.w_say_dirty
             "swap" -> R.string.w_say_swap
