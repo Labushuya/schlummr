@@ -3,15 +3,25 @@
 /** @type {{version:string, items:string[], server:string[]}[]} */
 export const CHANGES = [
   {
-    "version": "0.8.0",
+    "version": "0.9.0",
     "items": [
-      "Drei neue Widgets: „Zuletzt“ zeigt, wie lange alles her ist, „Tagesverlauf“ alle Einträge zum Blättern, „Woche“ den Schlaf je Tag",
-      "Für jede Taste gibt es ein eigenes kleines Widget: Schlaf, Stillen, Flasche, Brei oder Essen, Klein und Groß",
-      "Jedes Widget passt sich an jede Größe an: größer mit mehr Inhalt, kleiner mit weniger Abstand, ohne dass etwas überlappt",
       "Ab dem ersten Geburtstag wird aus „Brei“ „Essen“, mit Frühstück, Mittag, Abend und Snack. Je Kind umstellbar, auch in allen Widgets",
       "Das Auge zeigt überall, was gerade ist: zu, wenn euer Kind schläft, offen, wenn es wach ist. Auch in schon hingelegten Widgets",
       "Behoben: Brei fehlte bei „Mahlzeiten pro Tag“, in der Zeile „Heute“, im Bericht und bei der Erinnerung ans Trinken",
-      "Durchschnitte sind jetzt überall gleich. Tage ohne Einträge drücken sie nicht mehr, doppelt eingetragener Schlaf zählt einmal",
+      "Durchschnitte sind jetzt in Auswertung, Bericht und Widget dieselben. Tage ohne Einträge drücken sie nicht mehr",
+      "Haben beide Handys denselben Schlaf eingetragen, zählt die gemeinsame Zeit nur noch einmal",
+      "Der Export für Excel nennt Mahlzeiten und Angaben auf Deutsch"
+    ],
+    "server": []
+  },
+  {
+    "version": "0.8.0",
+    "items": [
+      "Drei neue Widgets: „Zuletzt“ zeigt, wie lange alles her ist, „Tagesverlauf“ alle Einträge zum Blättern, „Woche“ den Schlaf je Tag",
+      "Für jede Taste gibt es ein eigenes kleines Widget: Schlaf, Stillen, Flasche, Brei, Klein und Groß",
+      "Jedes Widget passt sich jetzt an jede Größe an, egal wie viele Felder du wählst",
+      "Größer gezogen kommt erst mehr Inhalt dazu, zum Beispiel letzte Einträge oder die Woche, dann wird alles größer",
+      "Kleiner gezogen rücken Abstände und Schrift zusammen, bevor etwas wegfällt. Tasten überlappen nicht mehr",
       "Was ihr schon hingelegt habt, bleibt liegen und in der gewohnten Größe auch so aufgebaut"
     ],
     "server": []

@@ -143,8 +143,8 @@ class Mock(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/latest":
-            body = json.dumps({"tag_name": "v0.9.0", "body": "- Test-Update", "assets": [{
-                "name": "schlummr-v0.9.0.apk", "size": NEW.stat().st_size, "digest": release["digest"],
+            body = json.dumps({"tag_name": "v9.9.9", "body": "- Test-Update", "assets": [{
+                "name": "schlummr-v9.9.9.apk", "size": NEW.stat().st_size, "digest": release["digest"],
                 "browser_download_url": "http://10.0.2.2:9100/neu.apk"}]}).encode()
         else:
             body = NEW.read_bytes()
@@ -602,7 +602,7 @@ sh("input keyevent 4")
 find("wach seit")
 
 step("Update mit falscher Prüfsumme wird abgelehnt")
-find("Version 0.9.0 ist da")
+find("Version 9.9.9 ist da")
 sh(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
 tap("^Aktualisieren$")
 find("beschädigt und wurde verworfen", 60)
@@ -623,17 +623,17 @@ since = clock()
 tap("^Aktualisieren$")
 time.sleep(6)
 shot("update-rueckfrage")
-if "versionName=0.9.0" not in sh(f"dumpsys package {PKG}"):
+if "versionName=9.9.9" not in sh(f"dumpsys package {PKG}"):
     tap("(?i)^(update|install|aktualisieren|installieren)$", 40)
-until("Update nicht installiert", lambda: "versionName=0.9.0" in sh(f"dumpsys package {PKG}"), 90)
-until("Hingelegte Widgets sind nach dem Update nicht neu gezeichnet", lambda: drawn("0.9.0 Auge offen", since), 40)
-until("Hinweis nach dem Update fehlt", lambda: "0.9.0 ist installiert" in notes(), 40)
+until("Update nicht installiert", lambda: "versionName=9.9.9" in sh(f"dumpsys package {PKG}"), 90)
+until("Hingelegte Widgets sind nach dem Update nicht neu gezeichnet", lambda: drawn("9.9.9 Auge offen", since), 40)
+until("Hinweis nach dem Update fehlt", lambda: "9.9.9 ist installiert" in notes(), 40)
 sh("cmd statusbar expand-notifications")
 time.sleep(2)
 shot("update-hinweis")
 sh("cmd statusbar collapse")
 launch()
-find("^Neu in Version 0.9.0")
+find("^Neu in Version 9.9.9")
 shot("neu-in-version")
 tap("^Alles klar$")
 find("wach seit")
