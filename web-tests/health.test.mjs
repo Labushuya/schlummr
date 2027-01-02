@@ -177,7 +177,7 @@ test('Bericht: Eingaben sind maskiert, leere Abschnitte fehlen, 90 Tage stehen j
   assert.match(html, /38,4 °C/);
   assert.match(html, /&#60;script/);
   assert.match(html, /Tag für Tag/);
-  assert.doesNotMatch(html, /Gewicht und Größe|Auffällige Windeln|undefined|NaN|\[object/);
+  assert.doesNotMatch(html, /Gewicht und Größe|Auffälliger Stuhl|undefined|NaN|\[object/);
   const quarter = buildReport(s, s.child, 90, now, '0.6.0');
   assert.match(quarter, /Woche für Woche/);
   assert.ok((quarter.match(/ bis \d\d\.\d\d\./g) ?? []).length <= 14);

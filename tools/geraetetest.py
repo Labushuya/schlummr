@@ -382,11 +382,16 @@ sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_DIRTY")
 until("Windel kommt nicht am Server an", lambda: sum(x.get("type") == "diaper" for x in peer()) == before + 1, 90)
 
 
+def clock():
+    return sh("date '+%m-%d %H:%M:%S.000'").strip()
+
+
 def press(what):
     """Drückt im Überblick-Widget die Taste mit dieser Ansage, siehe WidgetGallery.kt"""
-    sh("logcat -c")
+    time.sleep(1)
+    since = clock()
     sh(f"am start -W -n {PKG}/.WidgetGallery --es klick '{what}'")
-    until(f"Taste „{what}“ nicht gedrückt", lambda: "GEDRÜCKT" in sh("logcat -d -s schlummr-widgets"), 15)
+    until(f"Taste „{what}“ nicht gedrückt", lambda: f"GEDRÜCKT {what}" in sh(f"logcat -s schlummr-widgets -t '{since}'"), 15)
 
 
 def mine(kind):
@@ -522,7 +527,7 @@ launch()
 find("Windel groß|Windel klein")
 tap("^Einstellungen")
 tap("^Widgets")
-for name, provider in {"Überblick": "TodayWidget", "Schlaf": "SleepWidget", "Tageskreis": "RingWidget", "Eintragen": "QuickWidget", "Zuletzt": "AgoWidget", "Tagesverlauf": "LogWidget", "Woche": "WeekWidget",
+for name, provider in {"Überblick": "TodayWidget", "Schlaf": "SleepWidget", "Tageskreis": "RingWidget", "Eintragen": "QuickWidget", "Zuletzt": "AgoWidget", "Tagesverlauf": "LogWidget", "Woche": "WeekWidget", "Milchvorrat": "MilkWidget",
                        "Taste Schlaf": "SleepButton", "Taste Stillen": "BreastButton", "Taste Flasche": "BottleButton", "Taste Brei": "SolidButton", "Taste Klein": "WetButton", "Taste Groß": "DirtyButton"}.items():
     print("  ", name, flush=True)
     scroll_to(f"{name} hinzufügen")
@@ -540,14 +545,10 @@ wrong = re.findall(r".*(?:AppWidgetHostView.*rror|rror inflating|RemoteViews.*(?
 assert not wrong, f"Ein Widget lässt sich nicht zeichnen: {wrong[:5]}"
 
 
-def clock():
-    return sh("date '+%m-%d %H:%M:%S.000'").strip()
-
-
 def drawn(what, since):
-    """Zeigen alle 13 hingelegten Widgets das seit dieser Zeit? Laufende Uhren halten uiautomator ab, daher über das Protokoll."""
+    """Zeigen alle 14 hingelegten Widgets das seit dieser Zeit? Laufende Uhren halten uiautomator ab, daher über das Protokoll."""
     lines = re.findall(r"GEZEICHNET (\d+) (.*)", sh(f"logcat -s schlummr-widgets -t '{since}'"))
-    return bool(lines) and lines[-1][0] == "13" and what in lines[-1][1]
+    return bool(lines) and lines[-1][0] == "14" and what in lines[-1][1]
 
 
 step("Hingelegte Widgets: Das Auge zeigt, was gerade ist")
@@ -573,7 +574,24 @@ shot("essen")
 sh("input keyevent 3")
 sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_SOLIDNOW")
 until("Mahlzeit kommt nicht am Server an", lambda: any(x.get("type") == "solid" and x.get("child") == "b" * 24 and x["data"].get("meal") in ("breakfast", "lunch", "dinner", "snack") for x in peer()), 90)
+
+step("Töpfchen: Die Taste im Widget fragt, wo es landete")
+since = clock()
+t = int(sh("date +%s%3N"))
+peer([{"id": "b" * 24, "kind": "child", "name": "Ben", "birth": "2024-07-10", "potty": True, "updatedAt": t},
+      {"id": "8" * 24, "kind": "event", "child": "b" * 24, "type": "milk", "start": t, "end": t, "data": {"ml": 1250, "place": "freezer", "at": t}, "note": "", "by": "zwei", "updatedAt": t}])
+until("App läuft noch", ended, 25)
+sh(f"cmd jobscheduler run -f {PKG} 1", check=False)
+until("Milchvorrat vom anderen Handy fehlt im Widget", lambda: drawn("Milch 1.250 ml", since), 90)
+press("Klein eintragen")
+press("Töpfchen")
+until("Töpfchen kommt nicht am Server an", lambda: any(x.get("type") == "diaper" and x.get("child") == "b" * 24 and x["data"].get("where") == "potty" and x["data"]["wet"] for x in peer()), 90)
+time.sleep(13)
+sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_DIRTYNOW")
+until("Die Taste ohne Auswahl trägt nicht ins Töpfchen ein", lambda: any(x.get("type") == "diaper" and x.get("child") == "b" * 24 and x["data"].get("where") == "potty" and x["data"]["dirty"] for x in peer()), 90)
 launch()
+find("^Milchvorrat, 1.250 ml")
+shot("toepfchen")
 since = clock()
 tap("^Mila")
 find("^Brei")

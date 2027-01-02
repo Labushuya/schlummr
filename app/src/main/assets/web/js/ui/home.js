@@ -5,13 +5,15 @@ import { foodName } from '../food.js';
 import { SIDE } from '../labels.js';
 import { STILL, longTimer, short } from '../live.js';
 import { haptic } from '../native.js';
-import { EventRow, describe, fromOther, toneOf, useApp, useWidth, whenLong } from './common.js';
+import { Choice, EventRow, describe, fromOther, toneOf, useApp, useWidth, whenLong } from './common.js';
 import { Badge, Icon } from './icons.js';
 import { CycleWave, Ring, WakeCard } from './ring.js';
 import { QuestionCard } from './questions.js';
 import { ServerCard } from './server.js';
 import { UpdateCard } from './update.js';
 import { CareCard, DueCard } from './health.js';
+import { MilkCard } from './milk.js';
+import { WHERE, placeOf, usualPlace } from '../potty.js';
 
 export function Header() {
   const { store, now, openSheet, go, updater } = useApp();
@@ -67,7 +69,8 @@ export function QuickBar() {
   const ago = (/** @type {any} */ e) => (!e ? '–' : now - e.start < MIN ? 'gerade' : now - e.start < 3 * DAY ? html`<i>vor </i>${now - e.start < 10 * HOUR ? duration(now - e.start) : now - e.start < 2 * DAY ? `${Math.floor((now - e.start) / HOUR)} h` : '2 Tagen'}` : 'lange her');
   const diaper = (/** @type {boolean} */ wet, /** @type {boolean} */ dirty) => () => {
     haptic();
-    store.add(id, 'diaper', now, now, { wet, dirty });
+    const where = usualPlace(store.events, store.child);
+    store.add(id, 'diaper', now, now, { wet, dirty, ...(where ? { where } : {}) });
   };
   const items = [
     { tone: 'breast', label: 'Stillen', sub: feed ? 'läuft' : ago(last((e) => e.type === 'breast')), run: () => openSheet({ kind: 'breast' }), on: !!feed },
@@ -130,16 +133,17 @@ export function LastCard() {
       <span><b>${d.title}</b><small>${[whenLong(e, now), d.detail, fromOther(store, e) && `von ${fromOther(store, e)}`, age < 2 * MIN ? 'gerade gespeichert' : ''].filter(Boolean).join(', ')}</small></span></button>
       <button class="round" onClick=${() => openSheet({ kind: 'edit', id: e.id })} aria-label="Eintrag ändern"><${Icon} name="edit" size=${22} /></button>
       <button class="round" onClick=${remove} aria-label="Eintrag löschen"><${Icon} name="trash" size=${22} /></button></div>
-    ${e.type === 'growth' || e.type === 'care' ? null : html`<div class="chips">
+    ${['growth', 'care', 'tooth', 'milestone'].includes(e.type) ? null : html`<div class="chips">
       <button onClick=${move(-5)} aria-label=${`${what} 5 Minuten früher`}>−5 min</button>
       <button onClick=${move(5)} disabled=${(e.type === 'sleep' && e.end != null ? e.end : e.start) >= at} aria-label=${`${what} 5 Minuten später`}>+5 min</button>
-      ${e.type === 'diaper' ? html`<button aria-pressed=${!!e.data.wet} class=${e.data.wet ? 'on' : ''} data-tone="wet" disabled=${e.data.wet && !e.data.dirty} onClick=${() => data({ wet: !e.data.wet })}>Klein</button>
-        <button aria-pressed=${!!e.data.dirty} class=${e.data.dirty ? 'on' : ''} data-tone="dirty" disabled=${e.data.dirty && !e.data.wet} onClick=${() => data({ dirty: !e.data.dirty })}>Groß</button>` : null}
+      ${e.type === 'diaper' ? html`<button aria-pressed=${!!e.data.wet} class=${e.data.wet ? 'on' : ''} data-tone="wet" disabled=${e.data.wet && !e.data.dirty && placeOf(e) !== 'potty'} onClick=${() => data({ wet: !e.data.wet })}>Klein</button>
+        <button aria-pressed=${!!e.data.dirty} class=${e.data.dirty ? 'on' : ''} data-tone="dirty" disabled=${e.data.dirty && !e.data.wet && placeOf(e) !== 'potty'} onClick=${() => data({ dirty: !e.data.dirty })}>Groß</button>` : null}
       ${e.type === 'bottle' || e.type === 'pump' ? html`<button onClick=${() => data({ ml: Math.max(5, e.data.ml - 10) })}>−10 ml</button><button onClick=${() => data({ ml: e.data.ml + 10 })}>+10 ml</button>` : null}
       ${e.type === 'temp' ? html`<button onClick=${() => data({ c: e.data.c - 1 })}>−0,1 °C</button><button onClick=${() => data({ c: e.data.c + 1 })}>+0,1 °C</button>` : null}
       ${e.type === 'breast' ? html`<button onClick=${() => store.swapSides(e)}><${Icon} name="swap" size=${18} />Seiten tauschen</button>` : null}
       ${e.type === 'sleep' && e.end != null && now - e.end < 3 * HOUR && !store.runningSleep(id) ? html`<button onClick=${() => store.update(e.id, { end: null })}>Schläft weiter</button>` : null}
-    </div>`}</section>`;
+    </div>
+    ${e.type === 'diaper' && (store.child?.potty || e.data.where) ? html`<${Choice} label="Wo?" value=${placeOf(e)} onChange=${(/** @type {string} */ where) => data({ where })} options=${Object.entries(WHERE)} />` : null}`}</section>`;
 }
 
 function Cycle() {
@@ -169,7 +173,7 @@ function DayList() {
   let n = s.naps + plan.filter((p) => p.kind === 'nap').length;
   return html`<section class="day">
     <div class="head-row"><h2>Heute</h2><button class="link" onClick=${() => openSheet({ kind: 'pick' })}><${Icon} name="plus" size=${18} />Nachtragen</button></div>
-    <p class="sum">${!list.length ? 'Heute ist noch nichts eingetragen.' : html`${duration(s.sleepDay + s.sleepNight)} geschlafen, ${s.feeds || !s.solids ? `${s.feeds}-\u2060mal getrunken, ` : ''}${s.solids ? `${s.solids}-\u2060mal gegessen, ` : ''}${s.wet}-\u2060mal klein, ${s.dirty}-\u2060mal groß`}</p>
+    <p class="sum">${!list.length ? 'Heute ist noch nichts eingetragen.' : html`${duration(s.sleepDay + s.sleepNight)} geschlafen, ${s.feeds || !s.solids ? `${s.feeds}-\u2060mal getrunken, ` : ''}${s.solids ? `${s.solids}-\u2060mal gegessen, ` : ''}${s.wet}-\u2060mal klein, ${s.dirty}-\u2060mal groß${s.potty ? `, ${s.potty}-\u2060mal Töpfchen` : ''}`}</p>
     <ul class="events line">
       ${plan.map((p) => html`<li class="future"><div class="event"><${Badge} tone="sleep" outline=${true} />
         <span class="event-main"><span class="event-text"><span>${p.kind === 'night' ? 'Nachtschlaf' : `${n--}. Nickerchen`}</span><small>${p.to ? `etwa ${duration(p.to - p.from)}` : 'vermutlich'}</small></span><span class="event-when">etwa ${clock(p.from)}</span></span></div></li>`)}
@@ -198,7 +202,7 @@ export function Today() {
     </main>`;
   }
   return html`<main class="page home">
-    <div class="pane"><${Header} /><${Kids} /><${UpdateCard} /><${LongCard} /><${Ring} /><${WakeCard} /><${QuickBar} /><${DueCard} /><${ServerCard} /><${QuestionCard} /><${LastCard} /><${CareCard} /><${Cycle} /></div>
+    <div class="pane"><${Header} /><${Kids} /><${UpdateCard} /><${LongCard} /><${Ring} /><${WakeCard} /><${QuickBar} /><${DueCard} /><${ServerCard} /><${QuestionCard} /><${LastCard} /><${MilkCard} /><${CareCard} /><${Cycle} /></div>
     <div class="pane"><${DayList} /></div>
   </main>`;
 }

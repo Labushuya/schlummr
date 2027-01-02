@@ -4,6 +4,8 @@
 import { DAY, HOUR, MIN, atMinute, addDays, clock, duration, startOfDay } from './time.js';
 import { FEEDS, MEAL, eatsMeals, foodName, mealPlan, solidName } from './food.js';
 import { AMOUNT, SIDE, brief } from './labels.js';
+import { SHELF, totalMl } from './milk.js';
+import { WHERE, placeOf, usualPlace } from './potty.js';
 import { AHEAD, BACK } from './dial.js';
 import { ageOf, averages, dayStats, isNightSleep, planDay, sideTotals, suggestedSide, wakeForecast } from './rhythm.js';
 
@@ -123,9 +125,9 @@ function logOf(done, now) {
 
 /**
  * Seit wann ist was her? Kurz für wenig Platz: Trinken, Windel, Schlaf. Mit mehr Platz nach Art getrennt.
- * @param {Event[]} done neueste zuerst @param {Status} status @param {number} now @param {boolean} feeding @param {string} food Brei oder Essen
+ * @param {Event[]} done neueste zuerst @param {Status} status @param {number} now @param {boolean} feeding @param {string} food Brei oder Essen @param {boolean} potty Klein und Groß gehen nicht mehr nur in die Windel
  */
-function agoOf(done, status, now, feeding, food) {
+function agoOf(done, status, now, feeding, food, potty) {
   const last = (/** @type {(e:Event)=>boolean} */ ok) => done.find((e) => e.type !== 'sleep' && ok(e));
   const item = (/** @type {Event|undefined} */ e, /** @type {string} */ label, /** @type {string} */ text) => (e ? [{ tone: toneOf(e), label, at: e.start, day: now - e.start < 20 * HOUR ? '' : when(e.start, now), text: [text, clock(e.start)].filter(Boolean).join(', ') }] : []);
   const ml = (/** @type {Event|undefined} */ e) => (e?.type === 'bottle' ? `${e.data.ml} ml` : '');
@@ -139,8 +141,8 @@ function agoOf(done, status, now, feeding, food) {
     return item(e && e.type === 'diaper' ? { ...e, data: { [type]: true } } : e, label, ml(e));
   };
   return {
-    few: [...fed, ...item(diaper, 'Windel', diaper && toneOf(diaper) === 'both' ? 'beides' : diaper?.data.dirty ? 'groß' : 'klein'), ...sleep],
-    more: [...(feeding ? [] : kind('breast', 'Stillen')), ...kind('bottle', 'Flasche'), ...kind('solid', food), ...kind('wet', 'Windel klein'), ...kind('dirty', 'Windel groß'), ...sleep],
+    few: [...fed, ...item(diaper, diaper ? WHERE[placeOf(diaper)] : '', diaper && toneOf(diaper) === 'both' ? 'beides' : diaper?.data.dirty ? 'groß' : 'klein'), ...sleep],
+    more: [...(feeding ? [] : kind('breast', 'Stillen')), ...kind('bottle', 'Flasche'), ...kind('solid', food), ...kind('wet', potty ? 'Klein' : 'Windel klein'), ...kind('dirty', potty ? 'Groß' : 'Windel groß'), ...sleep],
   };
 }
 
@@ -154,10 +156,25 @@ function weekOf(child, mine, status, now) {
   const days = stats.map((s, i) => {
     // Läuft gerade ein Schlaf, ändert sich heute jede Minute. Auf Viertelstunden reicht für einen Balken.
     const min = (/** @type {number} */ ms) => (i === 6 ? Math.round(ms / (15 * MIN)) * 15 : Math.round(ms / MIN));
-    return { day: WEEKDAY[new Date(s.day).getDay()], night: min(s.sleepNight), nap: min(s.sleepDay), feeds: s.feeds + s.solids, diapers: s.diapers };
+    return { day: WEEKDAY[new Date(s.day).getDay()], night: min(s.sleepNight), nap: min(s.sleepDay), feeds: s.feeds + s.solids, diapers: s.diapers, potty: s.potty };
   });
   const mean = averages(stats, mine, child.id, now).mean('sleep', (d) => d.sleepDay + d.sleepNight);
   return { days, mean: mean == null ? '' : duration(mean) };
+}
+
+/** Uhrzeit, wo es auf Stunden ankommt, sonst der Tag. Immer mit Datum statt „morgen“, das Widget steht tagelang. @param {import('./milk.js').Portion} p */
+function limit(p) {
+  const d = new Date(p.until);
+  return p.place === 'freezer' || p.place === 'icebox' ? `${d.getDate()}.${d.getMonth() + 1}.` : `${WEEKDAY[d.getDay()]} ${clock(p.until)}`;
+}
+/** Milchvorrat: alles zusammen, je Platz und die Portionen, die zuerst weg müssen. @param {import('./milk.js').Portion[]} list */
+function milkOf(list) {
+  const shelves = /** @type {import('./milk.js').Shelf[]} */ (['thawed', 'fridge', 'icebox', 'freezer']).map((key) => ({ key, mine: list.filter((p) => p.place === key) })).filter((x) => x.mine.length);
+  return {
+    total: totalMl(list),
+    shelves: shelves.map(({ key, mine }) => ({ name: SHELF[key], ml: totalMl(mine), n: mine.length })),
+    rows: list.slice(0, 20).map((p) => ({ tone: 'pump', text: `${p.ml} ml, ${SHELF[p.place]}`, short: `${p.ml} ml`, when: `bis ${limit(p)}`, until: p.until })),
+  };
 }
 
 /** @param {Store} store @param {import('./live.js').Kid} kid @param {number} now @param {string} others Zustand der Geschwister */
@@ -206,7 +223,7 @@ export function widgetOf(store, { child, status }, now, others) {
   const slept = s.sleepDay + s.sleepNight;
   const ate = s.solids ? `${s.solids}-mal gegessen` : '';
   const drank = s.feeds ? `${s.feeds}-mal getrunken` : '';
-  const sum = [slept >= MIN && status.state !== 'asleep' ? `${duration(slept)} geschlafen` : '', ...(meals ? [ate, drank] : [drank, ate]), s.diapers ? `${s.diapers} ${s.diapers === 1 ? 'Windel' : 'Windeln'}` : ''].filter(Boolean).join(', ');
+  const sum = [slept >= MIN && status.state !== 'asleep' ? `${duration(slept)} geschlafen` : '', ...(meals ? [ate, drank] : [drank, ate]), s.potty ? `${s.potty}-mal Töpfchen` : '', s.diapers ? `${s.diapers} ${s.diapers === 1 ? 'Windel' : 'Windeln'}` : ''].filter(Boolean).join(', ');
 
   const round = (/** @type {number} */ t) => Math.round(t / (5 * MIN)) * 5 * MIN;
   const steps = stepsOf(child, store.events, status, now, store.children.length > 1 ? child.name : '');
@@ -223,7 +240,7 @@ export function widgetOf(store, { child, status }, now, others) {
     times,
     // Was gerade läuft, steht schon oben
     recent: logOf(done, now),
-    ago: agoOf(done, status, now, !!feed, foodName(child, now)),
+    ago: agoOf(done, status, now, !!feed, foodName(child, now), !!child.potty),
     nights: {
       sum: before >= MIN ? `${status.state === 'asleep' ? 'Davor heute' : 'Heute'} ${duration(before)}` : '',
       rows: sleeps.slice(0, 8).map((e) => ({ text: `${clock(e.start)} bis ${clock(/** @type {number} */ (e.end))}`, short: clock(e.start), when: duration(/** @type {number} */ (e.end) - e.start) })),
@@ -233,6 +250,10 @@ export function widgetOf(store, { child, status }, now, others) {
     // Name der Taste und, bei Mahlzeiten, ab wann welche dran ist
     food: foodName(child, now),
     meals: meals ? mealPlan(mine, child.id, now).map(([at, meal]) => [at, meal, MEAL[meal]]) : [],
+    // Mit Töpfchen fragen „Klein“ und „Groß“ nach dem Ort. Ohne Platz dafür gilt der letzte
+    places: child.potty ? Object.entries(WHERE) : [],
+    place: usualPlace(mine, child) ?? '',
+    milk: milkOf(store.milk(child.id)),
     feed: feed ? { id: feed.id, side: open?.side ?? null, other: open ? SIDE[open.side === 'L' ? 'R' : /** @type {'L'} */ ('L')] : '', title: open ? `Trinkt ${SIDE[/** @type {'L'} */ (open.side)].toLowerCase()}` : 'Stillen, Pause', base: open ? now - totals.L - totals.R : 0, held: open ? 0 : totals.L + totals.R } : null,
     side: side ?? '',
     bottle: { ml: bottle?.ml ?? store.settings.bottleMl, what: bottle?.what ?? store.settings.bottleKind },

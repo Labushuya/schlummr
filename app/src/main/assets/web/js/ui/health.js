@@ -9,6 +9,7 @@ import { buildReport } from '../report.js';
 import { exactAlarmsAllowed, haptic, notificationsAllowed, openExactAlarmSettings, openUrl, print, requestNotifications } from '../native.js';
 import { Choice, Sheet, Switch, describe, useApp, useWidth } from './common.js';
 import { Badge, Icon } from './icons.js';
+import { Milestones, Teeth } from './develop.js';
 
 /** "8. Dez.", weiter weg mit Jahr @param {number} t @param {number} now */
 const near = (t, now) => (Math.abs(t - now) < 180 * DAY ? new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }) : dateOf(t));
@@ -333,7 +334,7 @@ export function ReportSheet() {
     }
   };
   return html`<${Sheet} title="Bericht für die Praxis" onClose=${closeSheet}>
-    <p>Schlaf, Trinken, Windeln, Temperatur, Medikamente, Gewicht, Impfungen und eure Notizen auf wenigen Seiten.</p>
+    <p>Schlaf, Trinken, Windeln, Temperatur, Medikamente, Gewicht, Impfungen, Entwicklung und eure Notizen auf wenigen Seiten.</p>
     <div class="field"><span>Zeitraum</span><${Choice} label="Zeitraum" value=${days} onChange=${(/** @type {number} */ reportDays) => store.set({ reportDays })} options=${[[7, '7 Tage'], [14, '14 Tage'], [30, '30 Tage'], [90, '90 Tage']]} /></div>
     <button class="primary with-icon" onClick=${run}><${Icon} name="print" />Drucken oder als PDF</button>
     <p class="quiet small">Im nächsten Schritt wählst du oben deinen Drucker oder „Als PDF speichern“. Der Bericht entsteht auf diesem Handy und geht nur dorthin, wo du ihn hinschickst.</p>
@@ -348,12 +349,14 @@ export function healthOpen(store, now) {
 }
 
 export function Health() {
-  const { store, now, openSheet } = useApp();
+  const { store, now, openSheet, part: first } = useApp();
+  const [part, setPart] = useState(first || 'care');
   const child = store.child;
   if (!child) return null;
-  if (ageOf(child, now).unborn) return html`<main class="page"><h1>Gesundheit</h1><p class="quiet empty">Nach der Geburt stehen hier Vorsorgetermine, Impfungen, Medikamente und Temperatur.</p></main>`;
+  if (ageOf(child, now).unborn) return html`<main class="page"><h1>Gesundheit</h1><p class="quiet empty">Nach der Geburt stehen hier Vorsorgetermine, Impfungen, Medikamente, Temperatur, Zähne und Meilensteine.</p></main>`;
   return html`<main class="page">
     <div class="head-row big"><h1>Gesundheit</h1><button class="link" onClick=${() => openSheet({ kind: 'report' })}><${Icon} name="print" size=${20} />Bericht</button></div>
-    <div class="cols health"><div class="pane"><${Medicines} /><${Temperature} /></div><${CarePlan} /></div>
+    <${Choice} label="Bereich" value=${part} onChange=${setPart} options=${[['care', 'Gesundheit'], ['grow', 'Entwicklung']]} />
+    ${part === 'grow' ? html`<div class="cols health"><div class="pane"><${Teeth} /></div><div class="pane"><${Milestones} /></div></div>` : html`<div class="cols health"><div class="pane"><${Medicines} /><${Temperature} /></div><${CarePlan} /></div>`}
   </main>`;
 }

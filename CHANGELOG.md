@@ -2,6 +2,17 @@
 
 Versionen nach [SemVer](https://semver.org/lang/de/). Der Abschnitt einer Version erscheint auch in der App, sobald sie als Update bereitliegt.
 
+## 0.10.0
+
+- Töpfchen: Beim Kind einschalten, dann fragen Klein und Groß, wo es landete: Töpfchen, Windel oder daneben. Auch in den Widgets
+- Dazu eine Auswertung je Tag und auf Wunsch eine Erinnerung, zum Beispiel alle 2 Stunden, nur wenn euer Kind wach ist
+- Milchvorrat: Beim Abpumpen angeben, ob die Milch in Kühlschrank oder Gefrierer kommt. Die App weiß, was zuerst weg muss
+- Eine Flasche aus dem Vorrat nimmt die Portion heraus. Bevor Milch zu alt wird, erinnert die App
+- Neues Widget „Milchvorrat“ mit Menge und Haltbarkeit
+- Zähne: Gebiss zum Antippen, mit Datum und der üblichen Zeit je Zahn
+- Meilensteine: vom ersten Lächeln bis zum Laufen, auch eigene. Zähne und Meilensteine stehen unter Gesundheit, Entwicklung
+- Der Bericht für die Praxis nennt jetzt auch Zähne, Meilensteine und Töpfchen
+
 ## 0.9.0
 
 - Ab dem ersten Geburtstag wird aus „Brei“ „Essen“, mit Frühstück, Mittag, Abend und Snack. Je Kind umstellbar, auch in allen Widgets

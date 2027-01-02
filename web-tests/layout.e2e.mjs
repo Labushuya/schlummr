@@ -251,6 +251,85 @@ for (const screen of SCREENS) {
   await close(p);
   for (const t of ['Verlauf', 'Auswertung']) { await p.locator('.tabs').getByText(t).click(); await check(p, screen, `${t}, größeres Kind`); }
   await p.close();
+  // Töpfchen, Zähne und Meilensteine
+  const grown = { id: 'kind-1', kind: 'child', name: 'Mila', birth: '2025-02-15', palette: 'violett', potty: true, updatedAt: NOW };
+  const teeth = ['81', '71', '51', '61', '52', '62', '82', '72', '54', '64', '84', '74', '53'].map((t, i) => ev(`tooth-kind-1-${t}`, 'tooth', (400 - i * 22) * DAY, { tooth: t }, i ? {} : { note }));
+  const steps = [ev('ms1', 'milestone', 300 * DAY, { key: 'walk' }, { note }), ev('ms2', 'milestone', 30 * DAY, { title: 'Erste Fahrt mit der Dampfeisenbahn im Tierpark' })];
+  const spots = [[1, { wet: true, dirty: true, where: 'potty' }], [3, { wet: true, where: 'missed' }], [6, { wet: false, dirty: false, where: 'potty' }], [26, { wet: true, where: 'diaper' }], [28, { dirty: true, where: 'potty' }], [50, { wet: true, where: 'potty' }]];
+  p = await phone(screen, { birth: '2025-02-15', update: false, more: [grown, ...teeth, ...steps, ...spots.map(([h, d], i) => ev(`pt${i}`, 'diaper', h * 36e5, { dirty: false, ...d }))], kv: { pottyHours: 1.5 } });
+  await p.locator('.quick button').nth(3).click();
+  await p.clock.runFor(5000);
+  await check(p, screen, 'Heute mit Töpfchen');
+  await p.locator('.last-main').first().click();
+  await check(p, screen, 'Töpfchen ändern');
+  await p.locator('.toggles button').first().click();
+  await check(p, screen, 'Töpfchen, nichts gekommen');
+  await close(p);
+  await p.getByText('Nachtragen').click();
+  await check(p, screen, 'Blatt Nachtragen mit Töpfchen');
+  await p.locator('.grid3').getByText('Meilenstein', { exact: true }).click();
+  await check(p, screen, 'Blatt eigener Meilenstein');
+  await close(p);
+  await p.getByText('Nachtragen').click();
+  await p.locator('.grid3').getByText('Zahn', { exact: true }).click();
+  await p.getByRole('button', { name: /^Alle \d+ zeigen/ }).click();
+  await check(p, screen, 'Entwicklung');
+  await p.getByRole('button', { name: 'Oben rechts, zweiter Backenzahn' }).click();
+  await check(p, screen, 'Blatt Zahn neu');
+  await close(p);
+  await p.getByRole('button', { name: /^Unten rechts, mittlerer Schneidezahn/ }).click();
+  await check(p, screen, 'Blatt Zahn ändern');
+  await close(p);
+  await p.locator('.pills').getByText('Sitzt frei').click();
+  await check(p, screen, 'Blatt Meilenstein');
+  await close(p);
+  await p.locator('.event', { hasText: 'Dampfeisenbahn' }).click();
+  await check(p, screen, 'Blatt Meilenstein ändern');
+  await close(p);
+  for (const t of ['Verlauf', 'Auswertung']) { await p.locator('.tabs').getByText(t).click(); await check(p, screen, `${t} mit Töpfchen`); }
+  await p.getByLabel(/^Einstellungen/).click().catch(() => {});
+  await p.locator('.tabs').getByText('Heute').click();
+  await p.getByLabel(/^Einstellungen/).click();
+  await p.locator('.group').getByText('Erinnerungen', { exact: true }).click();
+  await check(p, screen, 'Erinnerungen mit Töpfchen');
+  await close(p);
+  await p.close();
+  // Zähne noch leer
+  p = await phone(screen, { update: false });
+  await p.locator('.tabs').getByText('Gesundheit').click();
+  await p.getByRole('radio', { name: 'Entwicklung' }).click();
+  await check(p, screen, 'Entwicklung, noch leer');
+  await p.close();
+
+  // Milchvorrat
+  const bag = (id, ago, place, ml, more = {}) => ev(id, 'milk', ago, { ml, place, at: NOW - ago, ...more });
+  const bags = [bag('b1', 80 * 36e5, 'fridge', 90), bag('b2', 65 * 36e5, 'fridge', 120), bag('b3', 30 * DAY, 'thawed', 150, { at: NOW - 3 * 36e5 }), bag('b4', 9 * DAY, 'icebox', 110), ...Array.from({ length: 9 }, (_, i) => bag(`f${i}`, (i * 11 + 4) * DAY, 'freezer', 80 + i * 15)), ev('pp', 'pump', 36e5, { ml: 130, side: 'B' }), ev('bp', 'milk', 36e5, { pump: 'pp', place: 'fridge', at: NOW - 36e5 })];
+  p = await phone(screen, { update: false, more: bags, kv: { bottleKind: 'mumi' } });
+  await check(p, screen, 'Heute mit Milchvorrat');
+  await p.locator('.card', { hasText: 'Milchvorrat' }).locator('button').click();
+  await check(p, screen, 'Blatt Milchvorrat');
+  await p.locator('.event', { hasText: '90 ml' }).first().click();
+  await check(p, screen, 'Blatt Portion über der Zeit');
+  await close(p);
+  for (const [n, ml] of [['im Kühlschrank', '130 ml'], ['aufgetaut', '150 ml'], ['gefroren', '200 ml']]) {
+    await p.locator('.card', { hasText: 'Milchvorrat' }).locator('button').click();
+    await p.locator('.sheet .event', { hasText: ml }).first().click();
+    await p.getByRole('button', { name: '10 ml mehr' }).click();
+    await check(p, screen, `Blatt Portion ${n}`);
+    await close(p);
+  }
+  await p.locator('.card', { hasText: 'Milchvorrat' }).locator('button').click();
+  await p.getByRole('button', { name: 'Portion dazulegen' }).click();
+  await check(p, screen, 'Blatt Portion dazulegen');
+  await close(p);
+  await p.locator('.quick button').nth(1).click();
+  await p.locator('.stock button').nth(2).click();
+  await check(p, screen, 'Blatt Flasche aus dem Vorrat');
+  await close(p);
+  await p.evaluate(() => [...document.querySelectorAll('.day .event')].find((b) => b.textContent.includes('Abgepumpt'))?.click());
+  await check(p, screen, 'Abpumpen mit Portion ändern');
+  await p.close();
+
   const long = { error: 'Server weg', old: 'alter Server und falsche Uhr', tired: 'Server braucht Pflege', foreign: 'fremdes WLAN', 401: 'ausgesperrt' };
   for (const mode of ['error', 'old', 'tired', 'foreign', '401']) {
     p = await phone(screen, { kv: { ...on, syncSealed: mode !== 'old', syncedAt: mode === 'error' || mode === 'foreign' ? NOW - 40 * 36e5 : NOW }, sync: mode });

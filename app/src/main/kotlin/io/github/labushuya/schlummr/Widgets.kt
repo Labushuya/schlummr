@@ -38,6 +38,7 @@ class LogWidget : Board()
 class WeekWidget : Board()
 
 /** Je Taste ein eigenes Widget, ab einem Feld. */
+class MilkWidget : Board()
 class SleepButton : Board()
 class BreastButton : Board()
 class BottleButton : Board()
@@ -58,6 +59,7 @@ object Widgets {
         AGO("ago", AgoWidget::class.java),
         LOG("log", LogWidget::class.java),
         WEEK("week", WeekWidget::class.java),
+        MILK("milk", MilkWidget::class.java),
         ONE_SLEEP("one-sleep", SleepButton::class.java, "sleep"),
         ONE_BREAST("one-breast", BreastButton::class.java, "breast"),
         ONE_BOTTLE("one-bottle", BottleButton::class.java, "bottle"),
@@ -92,7 +94,7 @@ object Widgets {
         val brush = Brush(context, face(context))
         for ((kind, ids) in placed) for (id in ids) manager.updateAppWidget(id, brush.views(kind, sizes(manager.getAppWidgetOptions(id))))
         // Für den Gerätetest: Was auf dem Startbildschirm liegt, lässt sich dort nicht auslesen
-        if (BuildConfig.DEBUG) Log.i("schlummr-widgets", "GEZEICHNET ${placed.values.sumOf { it.size }} ${BuildConfig.VERSION_NAME} Auge ${if (brush.face.asleep) "zu" else "offen"} Essen ${brush.face.food} ${brush.face.meal}")
+        if (BuildConfig.DEBUG) Log.i("schlummr-widgets", "GEZEICHNET ${placed.values.sumOf { it.size }} ${BuildConfig.VERSION_NAME} Auge ${if (brush.face.asleep) "zu" else "offen"} Essen ${brush.face.food} ${brush.face.meal} Milch ${brush.face.stock}")
         // Nächster Moment, ab dem etwas anderes dasteht
         schedule(context, (brush.face.turns + WidgetTaps.expiry(context) + (brush.face.now + STEP)).filter { it > brush.face.now }.min())
     }
@@ -160,8 +162,9 @@ object Widgets {
         fun draw(kind: Kind, w: Float, h: Float): RemoteViews {
             val v = RemoteViews(context.packageName, R.layout.w_stage)
             v.setInt(R.id.w_root, "setBackgroundResource", if (face.plum) R.drawable.w_card_pflaume else R.drawable.w_card)
-            v.setOnClickPendingIntent(R.id.w_root, open)
-            v.setContentDescription(R.id.w_root, listOf(face.title, face.lines.first()).filter { it.isNotEmpty() }.joinToString(", "))
+            // Ein Tipp auf den Vorrat öffnet gleich die Liste
+            v.setOnClickPendingIntent(R.id.w_root, if (kind == Kind.MILK) Live.open(context, "milk", face.text("child")) else open)
+            v.setContentDescription(R.id.w_root, listOf(if (kind == Kind.MILK) context.getString(R.string.w_milk_name) else face.title, if (kind == Kind.MILK) face.stock else face.lines.first()).filter { it.isNotEmpty() }.joinToString(", "))
             if (Build.VERSION.SDK_INT >= 31) {
                 // Etwas größer als geplant: Dann steht alles mittig
                 v.setViewLayoutWidth(R.id.w_stage, w, COMPLEX_UNIT_DIP)
@@ -195,12 +198,13 @@ object Widgets {
                 is Part.Button -> RemoteViews(context.packageName, R.layout.w_e_button).apply {
                     image(this, R.id.e_dot, dot(p.key), glyph(p.icon), p.dot.w * 0.22f)
                     place(this, R.id.e_dot, R.id.e, Box(p.dot.x - s.box.x, p.dot.y - s.box.y, p.dot.w, p.dot.h), s.box.w, s.box.h)
-                    setContentDescription(R.id.e, if (p.key == "solid") context.getString(R.string.w_say_food, face.food) else context.getString(say(if (p.command == "UNDO") "undo" else p.key)))
+                    setContentDescription(R.id.e, if (p.command != "UNDO" && p.key == "solid") context.getString(R.string.w_say_food, face.food)
+                        else if (p.command != "UNDO" && face.places.isNotEmpty() && p.key in Face.OUTS) context.getString(R.string.w_say_food, context.getString(if (p.key == "wet") R.string.w_wet else R.string.w_dirty)) else context.getString(say(if (p.command == "UNDO") "undo" else p.key)))
                     setOnClickPendingIntent(R.id.e, if (face.ready) tap(context, p.command) else open)
                 }
                 is Part.Pill -> RemoteViews(context.packageName, R.layout.w_e_pill).apply {
                     setTextViewText(R.id.e, p.text)
-                    setInt(R.id.e, "setBackgroundResource", when (p.usual) { "breast" -> R.drawable.w_pill_breast; "solid" -> R.drawable.w_pill_solid; else -> R.drawable.w_pill })
+                    setInt(R.id.e, "setBackgroundResource", when (p.usual) { "breast" -> R.drawable.w_pill_breast; "solid" -> R.drawable.w_pill_solid; "wet" -> R.drawable.w_pill_wet; "dirty" -> R.drawable.w_pill_dirty; else -> R.drawable.w_pill })
                     setOnClickPendingIntent(R.id.e, tap(context, p.command))
                 }
                 is Part.Dot -> RemoteViews(context.packageName, R.layout.w_e_image).apply { image(this, R.id.e, dot(p.key), glyph(p.key), s.box.w * 0.2f) }
@@ -278,6 +282,7 @@ object Widgets {
             "bottle" -> R.drawable.w_fill_bottle
             "solid" -> R.drawable.w_fill_solid
             "wet" -> R.drawable.w_fill_wet
+            "potty" -> R.drawable.w_fill_potty
             "soft" -> if (face.plum) R.drawable.w_fill_soft_pflaume else R.drawable.w_fill_soft
             else -> R.drawable.w_fill_track
         }
@@ -296,6 +301,7 @@ object Widgets {
             "less" -> R.drawable.w_minus
             "more" -> R.drawable.w_plus
             "both" -> R.drawable.w_dirty
+            "pump" -> R.drawable.w_milk
             else -> R.drawable.w_undo
         }
 
@@ -306,6 +312,7 @@ object Widgets {
             "solid" -> R.drawable.w_dot_solid
             "wet" -> R.drawable.w_dot_wet
             "dirty", "both" -> R.drawable.w_dot_dirty
+            "pump" -> R.drawable.w_dot_pump
             else -> R.drawable.w_dot_plain
         }
 
@@ -314,6 +321,7 @@ object Widgets {
             "bottle" -> R.drawable.w_tag_bottle
             "solid" -> R.drawable.w_tag_solid
             "wet" -> R.drawable.w_tag_wet
+            "potty" -> R.drawable.w_tag_potty
             else -> R.drawable.w_tag_dirty
         }
 

@@ -169,7 +169,7 @@ test('Brei-Taste erst ab dem fünften Monat, außer es gab schon welchen', () =>
 test('Jedes Widget steht in der Auswahl der App, im Manifest und hat Vorschaubilder', () => {
   const read = (/** @type {string} */ p) => readFileSync(new URL(`../app/src/main/${p}`, import.meta.url), 'utf8');
   const kinds = [...read('kotlin/io/github/labushuya/schlummr/Widgets.kt').matchAll(/^ {8}[A-Z_]+\("([\w-]+)", (\w+)::class\.java/gm)].map((m) => [m[1], m[2]]);
-  assert.equal(kinds.length, 13);
+  assert.equal(kinds.length, 14);
   const sheet = read('assets/web/js/ui/widgets.js');
   const offered = [...[...sheet.matchAll(/key: '(\w+)'/g)].map((m) => m[1]), ...[...sheet.split('SINGLE =')[1].split(';')[0].matchAll(/\['(\w+)',/g)].map((m) => `one-${m[1]}`)];
   assert.deepEqual(offered.sort(), kinds.map((k) => k[0]).sort());
@@ -201,7 +201,7 @@ test('Widgets haben dieselben Farben wie die App', () => {
     const block = (/** @type {string} */ head) => Object.fromEntries([...css.slice(css.indexOf(head)).split('}')[0].matchAll(/--([\w-]+): (#\w+)/g)].map((m) => [m[1], m[2]]));
     const tones = block(`[data-theme='${theme}'] {`);
     const violet = block(`[data-theme='${theme}'][data-palette='violett'] {`);
-    for (const t of ['breast', 'bottle', 'solid', 'wet', 'dirty']) assert.equal(xml[`tone_${t}`], tones[t], `${theme} ${t}`);
+    for (const t of ['breast', 'bottle', 'solid', 'wet', 'dirty', 'pump', 'potty']) assert.equal(xml[`tone_${t}`], tones[t], `${theme} ${t}`);
     assert.deepEqual([xml.on_tone, xml.tone_sleep, xml.ink, xml.muted, xml.raised], [tones['on-tone'], violet.sleep, violet.ink, violet.muted, violet.raised]);
     assert.equal(xml.tone_sleep_pflaume, block(`[data-theme='${theme}'][data-palette='pflaume'] {`).sleep);
   }

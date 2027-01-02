@@ -2,13 +2,15 @@ import { html, createContext, useContext, useEffect, useRef, useState } from '..
 import { clock, dateOf, dayName, duration, startOfDay, MIN } from '../time.js';
 import { AMOUNT, BOTTLE, PUMP, STOOL, TEXTURE, careTitle, cm, kg } from '../labels.js';
 import { solidName } from '../food.js';
+import { outName, placeOf } from '../potty.js';
+import { stepTitle, toothName } from '../develop.js';
 import { degrees, partName, planText } from '../health.js';
 import { sideTotals } from '../rhythm.js';
 import { Badge, Icon } from './icons.js';
 
 /** @type {any} */
 export const Ctx = createContext(null);
-/** @returns {{store: import('../store.js').Store, now:number, status:any, kids:import('../live.js').Kid[], openSheet:(s:any)=>void, closeSheet:()=>void, go:(tab:string)=>void, toast:(t:any)=>void, updater:any}} */
+/** @returns {{store: import('../store.js').Store, now:number, status:any, kids:import('../live.js').Kid[], openSheet:(s:any)=>void, closeSheet:()=>void, go:(tab:string, part?:string)=>void, part:string, toast:(t:any)=>void, updater:any}} */
 export const useApp = () => useContext(Ctx);
 
 /** Blatt von unten. @param {any} p */
@@ -28,8 +30,8 @@ export function Sheet({ title, tone = null, children, onClose }) {
   </div>`;
 }
 
-/** Auswahl nebeneinander. @param {{options:[any,any][], value:any, onChange:(v:any)=>void, label:string}} p */
-export const Choice = ({ options, value, onChange, label }) => html`<div class="choice" role="radiogroup" aria-label=${label}>
+/** Auswahl nebeneinander. @param {{options:[any,any][], value:any, onChange:(v:any)=>void, label:string, pairs?:boolean}} p pairs: lange Namen zu zweit je Zeile */
+export const Choice = ({ options, value, onChange, label, pairs = false }) => html`<div class=${`choice ${pairs ? 'pairs' : ''}`} role="radiogroup" aria-label=${label}>
   ${options.map(([v, text]) => html`<button role="radio" aria-checked=${v === value} class=${v === value ? 'on' : ''} onClick=${() => onChange(v)}>${text}</button>`)}
 </div>`;
 
@@ -52,7 +54,7 @@ export const Switch = ({ on, onChange, label, hint }) => html`<label class="swit
 /** Farbe und Zeichen eines Eintrags, überall gleich. @param {import('../rhythm.js').Event} e */
 export function toneOf(e) {
   if (e.type === 'plan') return 'med';
-  if (e.type === 'diaper') return e.data.wet && e.data.dirty ? 'both' : e.data.dirty ? 'dirty' : e.data.wet ? 'wet' : 'dry';
+  if (e.type === 'diaper') return e.data.wet && e.data.dirty ? 'both' : e.data.dirty ? 'dirty' : e.data.wet ? 'wet' : placeOf(e) === 'potty' ? 'potty' : 'dry';
   return e.type;
 }
 /** @param {string} tone */
@@ -77,7 +79,7 @@ export function describe(e, now) {
     case 'solid':
       return { ...base, title: [solidName(e), e.data.food].filter(Boolean).join(', '), detail: AMOUNT[e.data.amount] ?? '' };
     case 'diaper':
-      return { ...base, title: { both: 'Windel klein und groß', dirty: 'Windel groß', wet: 'Windel klein', dry: 'Windel trocken' }[/** @type {'wet'} */ (tone)], detail: [e.data.color && STOOL[e.data.color]?.name, e.data.texture && TEXTURE[e.data.texture]].filter(Boolean).join(', ') };
+      return { ...base, title: outName(e), detail: [e.data.color && STOOL[e.data.color]?.name, e.data.texture && TEXTURE[e.data.texture]].filter(Boolean).join(', ') };
     case 'pump':
       return { ...base, title: `Abgepumpt, ${e.data.ml} ml`, detail: PUMP[e.data.side] ?? '' };
     case 'growth':
@@ -90,6 +92,10 @@ export function describe(e, now) {
       return { ...base, title: /** @type {any} */ (e).data.name, detail: planText(/** @type {any} */ (e).data) };
     case 'care':
       return { ...base, title: careTitle(e), when: '', detail: e.data.done ? (e.data.got ?? []).map(partName).join(', ') : e.data.planned ? `Termin am ${dateOf(e.data.planned)}, ${clock(e.data.planned)}` : e.data.skip ? 'Nicht vorgesehen' : '' };
+    case 'tooth':
+      return { ...base, title: 'Neuer Zahn', when: '', detail: toothName(e.data.tooth) };
+    case 'milestone':
+      return { ...base, title: stepTitle(e), when: '', detail: 'Meilenstein' };
     default:
       return { ...base, title: 'Aufgewacht' };
   }

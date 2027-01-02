@@ -49,4 +49,14 @@ const s = new Store(() => now);
 s.records.clear();
 s.saveChild({ name: 'Mila', birth: '2026-12-20' });
 list.push({ name: 'neu', now, state: buildLive(s, kidsOf(s, now), now).widget });
+// Hinten angehängt, damit die Nummern der anderen bleiben
+list.push(scene('Töpfchen und Milchvorrat', '2026-12-30T15:20:05', 'awake', (s, now) => {
+  const day = 24 * 60 * MIN;
+  s.saveChild({ ...s.child, potty: true, birth: '2025-05-15' });
+  for (let d = 0; d < 7; d++) for (const [h, where, wet, dirty] of [[2, 'potty', true, false], [5, 'missed', true, false], [7.5, 'potty', true, true]]) s.add('kind-1', 'diaper', now - d * day - h * 60 * MIN, now - d * day - h * 60 * MIN, { wet, dirty, where });
+  for (const [ago, place, ml] of [[80 * 60 * MIN, 'fridge', 90], [60 * 60 * MIN, 'fridge', 120], [5 * 60 * MIN, 'fridge', 130], [9 * day, 'icebox', 110], ...[10, 24, 31, 52, 77].map((n, i) => [n * day, 'freezer', 100 + i * 20])]) s.add('kind-1', 'milk', now - ago, now - ago, { ml, place, at: now - ago });
+}, { panel: { mode: 'wet' } }));
+list.push(scene('Milchvorrat', '2026-12-30T15:20:05', 'awake', (s, now) => {
+  for (const [h, place, ml] of [[60, 'fridge', 120], [30, 'fridge', 90], [5, 'fridge', 130], ...[10, 24, 31, 52, 77].map((n, i) => [n * 24, 'freezer', 100 + i * 20])]) s.add('kind-1', 'milk', now - h * 60 * MIN, now - h * 60 * MIN, { ml, place, at: now - h * 60 * MIN });
+}));
 process.stdout.write(JSON.stringify(list));

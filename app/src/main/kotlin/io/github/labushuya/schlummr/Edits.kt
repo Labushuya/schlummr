@@ -88,6 +88,12 @@ object Edits {
         return if (meal == null) data else data.put("meal", meal)
     }
 
+    /** Klein oder groß. @param where potty, diaper oder missed, leer ohne Töpfchen, siehe js/potty.js */
+    fun out(dirty: Boolean, where: String): JSONObject {
+        val data = JSONObject().put("wet", !dirty).put("dirty", dirty)
+        return if (where.isEmpty()) data else data.put("where", where)
+    }
+
     /** Liegt die Tagesminute in der Spanne [from, to), auch über Mitternacht? */
     fun inBand(minute: Int, from: Int, to: Int): Boolean =
         if (from <= to) minute in from until to else minute >= from || minute < to

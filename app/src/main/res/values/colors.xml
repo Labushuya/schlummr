@@ -12,6 +12,8 @@
     <color name="tone_solid">#3E8A43</color>
     <color name="tone_wet">#A37F00</color>
     <color name="tone_dirty">#85502A</color>
+    <color name="tone_pump">#14786C</color>
+    <color name="tone_potty">#10788F</color>
     <color name="on_tone">#FFFFFF</color>
     <color name="window">#B0660A</color>
     <color name="raised">#E4DCEC</color>

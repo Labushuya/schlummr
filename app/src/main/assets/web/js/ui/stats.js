@@ -127,6 +127,7 @@ export function Stats() {
   const sides = full.reduce((a, x) => ({ L: a.L + x.left, R: a.R + x.right }), { L: 0, R: 0 });
   const maxFeed = Math.max(6, ...days.map((x) => x.feeds + x.solids));
   const maxDiaper = Math.max(6, ...days.map((x) => x.wet + x.dirty));
+  const [hits, missed, filled] = /** @type {const} */ (['potty', 'missed', 'filled']).map((k) => days.reduce((a, x) => a + x[k], 0));
   const pumped = full.filter((x) => x.pumps);
   const maxPump = Math.max(200, Math.ceil(Math.max(...days.map((x) => x.pumped)) / 200) * 200);
   const pick = (/** @type {number} */ k) => setSel(k);
@@ -135,7 +136,7 @@ export function Stats() {
     <h1>Auswertung</h1>
     <${Choice} label="Zeitraum" value=${range} onChange=${(/** @type {number} */ v) => { setRange(v); setSel(null); }} options=${[[7, '7 Tage'], [14, '14 Tage'], [30, '30 Tage']]} />
 
-    <p class="sum">Letzte 24 Stunden: ${duration(l.sleep)} Schlaf, ${l.feeds || !l.solids ? html`${l.feeds}-\u2060mal getrunken, ` : null}${l.solids ? html`${l.solids}-\u2060mal gegessen, ` : null}${l.wet} nasse Windeln, ${l.dirty}-\u2060mal groß.
+    <p class="sum">Letzte 24 Stunden: ${duration(l.sleep)} Schlaf, ${l.feeds || !l.solids ? html`${l.feeds}-\u2060mal getrunken, ` : null}${l.solids ? html`${l.solids}-\u2060mal gegessen, ` : null}${child.potty ? html`${l.wet}-\u2060mal klein` : `${l.wet} nasse Windeln`}, ${l.dirty}-\u2060mal groß.
       ${age.days >= 6 && age.days < 56 ? html`<span class="quiet"> Üblich in diesem Alter: 8 bis 12 Mahlzeiten und etwa 5 bis 6 nasse Windeln. Deutlich weniger, obwohl alles eingetragen ist? Dann Hebamme oder Kinderarztpraxis anrufen.</span>` : null}</p>
 
     <div class="cols"><section><h2>Schlafzeiten</h2>
@@ -153,11 +154,17 @@ export function Stats() {
       <ul class="legend">${drank || !ate ? html`<li><i class="breast"></i>Stillen</li><li><i class="bottle"></i>Flasche</li>` : null}${ate ? html`<li><i class="solid"></i>${foodName(child, now)}</li>` : null}</ul>
       ${sides.L + sides.R > 0 ? html`<p class="quiet small">Stillzeit links ${Math.round((sides.L / (sides.L + sides.R)) * 100)} %, rechts ${Math.round((sides.R / (sides.L + sides.R)) * 100)} %.</p>` : null}</section>
 
-    <section><h2>Windeln pro Tag</h2>
-      <${Bars} label="Windeln pro Tag" days=${days} max=${Math.ceil(maxDiaper / 3) * 3} unit=${3} sel=${i} onSel=${pick}
+    <section><h2>${child.potty ? 'Klein und Groß' : 'Windeln'} pro Tag</h2>
+      <${Bars} label=${child.potty ? 'Klein und Groß pro Tag' : 'Windeln pro Tag'} days=${days} max=${Math.ceil(maxDiaper / 3) * 3} unit=${3} sel=${i} onSel=${pick}
         series=${[{ key: 'w', cls: 'wet', name: 'Klein', val: (/** @type {any} */ x) => x.wet }, { key: 'd', cls: 'dirty', name: 'Groß', val: (/** @type {any} */ x) => x.dirty }]} />
       <ul class="legend"><li><i class="wet"></i>Klein</li><li><i class="dirty"></i>Groß</li></ul>
-      <p class="quiet small">Eine Windel mit beidem zählt einmal klein und einmal groß.</p></section>
+      <p class="quiet small">${child.potty ? 'Beides auf einmal' : 'Eine Windel mit beidem'} zählt einmal klein und einmal groß.</p></section>
+
+    ${hits + missed > 0 ? html`<section><h2>Töpfchen</h2>
+      <${Bars} label="Wohin es ging, pro Tag" days=${days} max=${Math.ceil(Math.max(6, ...days.map((x) => x.potty + x.filled + x.missed)) / 3) * 3} unit=${3} sel=${i} onSel=${pick}
+        series=${[{ key: 'p', cls: 'potty', name: 'Töpfchen', val: (/** @type {any} */ x) => x.potty }, { key: 'w', cls: 'dry', name: 'Windel', val: (/** @type {any} */ x) => x.filled }, { key: 'm', cls: 'missed', name: 'Daneben', val: (/** @type {any} */ x) => x.missed }]} />
+      <ul class="legend"><li><i class="potty"></i>Töpfchen</li><li><i class="dry"></i>Windel</li><li><i class="missed"></i>Daneben</li></ul>
+      <p>In ${range} Tagen ${hits} von ${hits + missed + filled}-\u2060mal ins Töpfchen${missed ? `, ${missed}-\u2060mal daneben` : ''}.</p></section>` : null}
 
     ${days.some((x) => x.pumps) ? html`<section><h2>Abgepumpt pro Tag${pumped.length ? `, im Schnitt ${Math.round(pumped.reduce((a, x) => a + x.pumped, 0) / pumped.length)} ml` : ''}</h2>
       <${Bars} label="Abgepumpte Milch pro Tag in ml" days=${days} max=${maxPump} unit=${maxPump / 2} sel=${i} onSel=${pick} series=${[{ key: 'p', cls: 'pump', name: 'Abgepumpt', val: (/** @type {any} */ x) => x.pumped }]} /></section>` : null}
@@ -172,7 +179,8 @@ export function Stats() {
         <div><dt>Flasche</dt><dd>${d.bottles}-\u2060mal${d.ml ? `, ${d.ml} ml` : ''}</dd></div>` : null}
         ${d.solids || meals ? html`<div><dt>${foodName(child, d.day)}</dt><dd>${d.solids}-\u2060mal</dd></div>` : null}
         ${d.pumps ? html`<div><dt>Abgepumpt</dt><dd>${d.pumps}-\u2060mal, ${d.pumped} ml</dd></div>` : null}
-        <div><dt>Windeln</dt><dd>${d.wet} klein, ${d.dirty} groß</dd></div>
+        <div><dt>${child.potty ? 'Klein und Groß' : 'Windeln'}</dt><dd>${d.wet} klein, ${d.dirty} groß</dd></div>
+        ${d.potty || d.missed ? html`<div><dt>Töpfchen</dt><dd>${d.potty}-\u2060mal${d.missed ? `, ${d.missed}-\u2060mal daneben` : ''}</dd></div>` : null}
       </dl>
       <p class="quiet small">Auf einen Tag in den Diagrammen tippen, um ihn hier zu sehen.</p></section>
   </main>`;

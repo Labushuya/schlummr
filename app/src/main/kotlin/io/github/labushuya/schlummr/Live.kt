@@ -234,7 +234,7 @@ object Live {
         when (val type = rec.getString("type")) {
             "sleep" -> {
                 timers.put(timer("sleep", rec, context.getString(R.string.sleeping, name(context, child)), context.getString(R.string.since, clock(start)), start))
-                live.put("reminders", without(live.optJSONArray("reminders"), "key", "sleep.$child"))
+                live.put("reminders", without(without(live.optJSONArray("reminders"), "key", "sleep.$child"), "key", "potty.$child"))
                 state(context, widget, start, true)
             }
             "breast" -> {
@@ -252,10 +252,13 @@ object Live {
                 val name = meals.find { key == "solid" && it.getString(1) == meal }?.getString(2)
                     ?: widget.optString("food").takeIf { key == "solid" && it.isNotEmpty() }
                     ?: context.getString(when (key) { "bottle" -> R.string.w_bottle; "solid" -> R.string.w_solid; "wet" -> R.string.w_wet; else -> R.string.w_dirty })
-                val rows = JSONArray().put(JSONObject().put("tone", key).put("text", if (type == "diaper") "Windel ${name.lowercase(Locale.GERMANY)}" else name).put("short", name).put("when", clock(start)))
+                val where = rec.getJSONObject("data").optString("where")
+                val place = widget.optJSONArray("places")?.let { a -> (0 until a.length()).map { a.getJSONArray(it) } }?.find { it.getString(0) == where }?.getString(1) ?: context.getString(R.string.w_diaper)
+                val rows = JSONArray().put(JSONObject().put("tone", key).put("text", if (type == "diaper") "$place${if (where == "missed") "," else ""} ${name.lowercase(Locale.GERMANY)}" else name).put("short", name).put("when", clock(start)))
                 widget.put("recent", widget.optJSONArray("recent")?.objects().orEmpty().fold(rows) { all, r -> all.put(r) })
-                if (type != "diaper") live.put("reminders", without(live.optJSONArray("reminders"), "key", "feed.$child"))
-                ago(context, widget, if (type == "diaper") listOf("wet", "dirty", "both") else listOf("breast", "bottle", "solid"), key, start)
+                live.put("reminders", without(live.optJSONArray("reminders"), "key", if (type == "diaper") "potty.$child" else "feed.$child"))
+                if (where.isNotEmpty() && where != "missed") widget.put("place", where)
+                ago(context, widget, if (type == "diaper") listOf("wet", "dirty", "both") else listOf("breast", "bottle", "solid"), key, start, place)
             }
         }
         live.put("timers", timers)
@@ -271,12 +274,13 @@ object Live {
     private fun timer(kind: String, rec: JSONObject, title: String, text: String, base: Long): JSONObject = JSONObject()
         .put("kind", kind).put("id", rec.getString("id")).put("child", rec.getString("child")).put("title", title).put("text", text).put("base", base).put("running", true)
 
-    /** „Zuletzt“: Die Uhr beginnt neu. @param tones so heißt der bisherige Eintrag */
-    private fun ago(context: Context, widget: JSONObject, tones: List<String>, tone: String, at: Long) {
+    /** „Zuletzt“: Die Uhr beginnt neu. @param tones so heißt der bisherige Eintrag @param place wo Klein und Groß landeten */
+    private fun ago(context: Context, widget: JSONObject, tones: List<String>, tone: String, at: Long, place: String) {
         val all = widget.optJSONObject("ago") ?: return
         for (key in listOf("few", "more")) {
             val item = all.optJSONArray(key)?.objects()?.find { it.optString("tone") in (if (key == "few") tones else listOf(tone)) } ?: continue
             item.put("tone", tone).put("at", at).put("day", "").put("text", clock(at))
+            if (key == "few" && tone in Face.OUTS) item.put("label", place)
             if (key == "few" && tone in Face.FEEDS) item.put("label", context.getString(if (tone == "solid") R.string.w_ate else R.string.w_drank))
         }
     }

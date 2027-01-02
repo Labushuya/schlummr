@@ -41,6 +41,14 @@ class EditsTest {
     }
 
     @Test
+    fun `Klein und Gross tragen den Ort nur mit Toepfchen`() {
+        val plain = Edits.out(false, "")
+        assertEquals(listOf(true, false, false), listOf(plain.getBoolean("wet"), plain.getBoolean("dirty"), plain.has("where")))
+        val potty = Edits.out(true, "potty")
+        assertEquals(listOf(false, true, "potty"), listOf(potty.getBoolean("wet"), potty.getBoolean("dirty"), potty.getString("where")))
+    }
+
+    @Test
     fun `Springt die Uhr zurueck, bleibt das Ende gueltig`() {
         val out = Edits.stopSleep(sleep(10 * min), 5 * min)
         assertEquals(10 * min, out.getLong("end"))

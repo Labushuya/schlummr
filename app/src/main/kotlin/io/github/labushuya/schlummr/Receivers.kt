@@ -27,8 +27,6 @@ class ActionReceiver : BroadcastReceiver() {
         when (command) {
             "SLEEP" -> if (sleep == null) enter(context, "sleep", JSONObject(), "sleep")
             "WAKE" -> if (sleep != null) change(context, STOP_SLEEP, sleep, "sleep")
-            "WET" -> enter(context, "diaper", JSONObject().put("wet", true).put("dirty", false), "wet")
-            "DIRTY" -> enter(context, "diaper", JSONObject().put("wet", false).put("dirty", true), "dirty")
             "LEFT", "RIGHT" -> if (feed == null) enter(context, "breast", Edits.firstSide(if (command == "LEFT") "L" else "R", System.currentTimeMillis()), "breast")
             "SWAP" -> if (feed != null) change(context, SWITCH_SIDE, feed)
             "DONE" -> if (feed != null) change(context, FINISH_FEED, feed, "breast")
@@ -44,8 +42,18 @@ class ActionReceiver : BroadcastReceiver() {
             "LESS" -> WidgetTaps.step(context, -10)
             "MORE" -> WidgetTaps.step(context, 10)
             "CLOSE" -> WidgetTaps.close(context)
+            else -> out(context, command)
         }
         Widgets.update(context)
+    }
+
+    /** WET und DIRTY. Mit Töpfchen öffnen sie erst die Auswahl, dann steht der Ort dahinter: WETPOTTY, DIRTYMISSED. NOW nimmt den letzten Ort. */
+    private fun out(context: Context, command: String) {
+        val key = listOf("WET", "DIRTY").find { command.startsWith(it) } ?: return
+        val usual = WidgetTaps.usualPlace(context)
+        val rest = command.removePrefix(key).lowercase(Locale.ROOT)
+        if (rest.isEmpty() && usual.isNotEmpty()) return WidgetTaps.open(context, key.lowercase(Locale.ROOT))
+        enter(context, "diaper", Edits.out(key == "DIRTY", if (rest.isEmpty() || rest == "now") usual else rest), key.lowercase(Locale.ROOT))
     }
 
     private fun solid(context: Context, amount: String) = Edits.solid(amount, Live.current(context).optJSONObject("widget")?.optJSONArray("meals"), System.currentTimeMillis())

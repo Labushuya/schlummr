@@ -1,9 +1,10 @@
 // Was Android ohne geöffnete App wissen muss: laufende Timer, nächste Erinnerungen, Inhalt der Widgets. Immer für alle Kinder.
 
-import { MIN, HOUR, addDays, clock, duration, startOfDay } from './time.js';
+import { MIN, HOUR, addDays, clock, dayShort, duration, startOfDay } from './time.js';
 import { SIDE } from './labels.js';
 import { FEEDS, eatsMeals } from './food.js';
 import { careItems, careState, eveOf, medState } from './health.js';
+import { SHELF, totalMl, warnings } from './milk.js';
 import { ageOf, inNight, positionFactor, sideTotals, statusOf } from './rhythm.js';
 import { widgetOf } from './widget.js';
 
@@ -103,6 +104,18 @@ function addKid(live, store, kid, now) {
     const last = store.lastOf(child.id, [...FEEDS], (e) => e.data.amount !== 'taste');
     const at = last ? last.start + s.feedHours * HOUR : 0;
     if (last && (s.feedNight || !inNight(at, m.bed, m.morning))) remind(`feed.${child.id}`, at, `${child.name}: ${eatsMeals(child, now) ? 'Zeit für die nächste Mahlzeit?' : 'Zeit zum Trinken?'}`, `Die letzte Mahlzeit begann um ${clock(last.start)}.`, 'feed');
+  }
+  if (s.pottyHours > 0 && child.potty && status.state === 'awake') {
+    const last = store.lastOf(child.id, ['diaper']);
+    const at = Math.max(last?.start ?? 0, status.since) + s.pottyHours * HOUR;
+    if (!inNight(at, m.bed, m.morning)) remind(`potty.${child.id}`, at, `${child.name}: aufs Töpfchen?`, last && last.start > status.since ? `Zuletzt war etwas um ${clock(last.start)}.` : `Wach seit ${clock(status.since)}.`, 'diaper');
+  }
+  // Nur die nächsten: Bei vollem Gefrierschrank wären es sonst Dutzende Wecker
+  if (s.milkRemind) for (const w of warnings(store.milk(child.id), now).slice(0, 4)) {
+    const first = w.list[0];
+    remind(`milk.${child.id}.${startOfDay(w.at)}`, w.at, `${child.name}: Milch bald verbrauchen`, w.list.length === 1
+      ? `${first.ml} ml${first.place === 'thawed' ? ', aufgetaut,' : ` im ${SHELF[first.place]}`} halten noch bis ${dayShort(first.until)}, ${clock(first.until)}.`
+      : `${w.list.length} Portionen, zusammen ${totalMl(w.list)} ml. Die erste hält noch bis ${dayShort(first.until)}, ${clock(first.until)}.`, 'milk');
   }
   for (const plan of store.plans(child.id)) {
     const p = plan.data;

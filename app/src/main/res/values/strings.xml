@@ -74,6 +74,11 @@
     <string name="w_log_text">Alle Einträge von heute und gestern zum Scrollen</string>
     <string name="w_week_name">Woche</string>
     <string name="w_week_text">Schlaf der letzten sieben Tage, größer auch Trinken und Windeln</string>
+    <string name="w_milk_name">Milchvorrat</string>
+    <string name="w_milk_text">Wie viel abgepumpte Milch da ist und was zuerst weg muss</string>
+    <string name="w_milk_empty">Kein Milchvorrat</string>
+    <string name="w_milk_empty_short">Leer</string>
+    <string name="w_milk_over">abgelaufen</string>
     <string name="w_one_sleep_name">Taste Schlaf</string>
     <string name="w_one_sleep_text">Ein Tipp beim Einschlafen, einer beim Aufwachen</string>
     <string name="w_one_breast_name">Taste Stillen</string>
@@ -83,9 +88,9 @@
     <string name="w_one_solid_name">Taste Essen</string>
     <string name="w_one_solid_text">Trägt Brei oder die Mahlzeit ein, größer gezogen mit Auswahl</string>
     <string name="w_one_wet_name">Taste Klein</string>
-    <string name="w_one_wet_text">Trägt eine kleine Windel ein</string>
+    <string name="w_one_wet_text">Trägt „klein“ ein, mit Töpfchen auf Wunsch samt Ort</string>
     <string name="w_one_dirty_name">Taste Groß</string>
-    <string name="w_one_dirty_text">Trägt eine große Windel ein</string>
+    <string name="w_one_dirty_text">Trägt „groß“ ein, mit Töpfchen auf Wunsch samt Ort</string>
     <string name="w_empty">Noch nichts eingetragen</string>
     <string name="w_empty_short">Noch leer</string>
     <string name="w_today">Heute</string>
@@ -96,4 +101,6 @@
     <string name="w_yesterday">gestern</string>
     <string name="w_week_feeds">Mahlzeiten</string>
     <string name="w_week_diapers">Windeln</string>
+    <string name="w_week_potty">Töpfchen</string>
+    <string name="w_diaper">Windel</string>
 </resources>

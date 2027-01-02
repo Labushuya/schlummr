@@ -9,7 +9,7 @@ object WidgetTaps {
     private const val PANEL = "widgetPanel"
     private const val UNDO = "widgetUndo"
 
-    /** So lange steht die Auswahl für Stillen, Flasche und Brei offen. */
+    /** So lange steht eine Auswahl offen. */
     private const val PANEL_OPEN = 90_000L
 
     /** So lange zeigt die gerade benutzte Taste „Zurück“. */
@@ -47,6 +47,9 @@ object WidgetTaps {
 
     /** Die Seite, die als Nächstes dran ist. */
     fun usualSide(context: Context): String = widget(context)?.optString("side")?.takeIf { it == "R" } ?: "L"
+
+    /** Wo „Klein“ und „Groß“ zuletzt landeten. Leer ohne Töpfchen. */
+    fun usualPlace(context: Context): String = widget(context)?.optString("place").orEmpty()
 
     /** Auswahl öffnen, bei der Flasche mit der Menge vom letzten Mal. */
     fun open(context: Context, mode: String) {

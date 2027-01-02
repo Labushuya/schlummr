@@ -4,17 +4,23 @@ import { ageOf, sideTotals } from '../rhythm.js';
 import { MEAL, eatsMeals, foodName, mealAt } from '../food.js';
 import { AMOUNT, BOTTLE, PUMP, STOOL, TEXTURE, TYPE, stoolHint } from '../labels.js';
 import { SITE, degrees, doseWarning, tempHint } from '../health.js';
+import { SHELF } from '../milk.js';
+import { WHERE, placeOf, usualPlace } from '../potty.js';
 import { Choice, Sheet, Stepper, glyphOf, phoneName, toneOf, useApp } from './common.js';
 import { CareSheet } from './health.js';
+import { MilestoneSheet, ToothSheet } from './develop.js';
 import { Badge, Glyph } from './icons.js';
 import { TimeField } from './time-input.js';
 
 /** Was soll nachgetragen werden? */
 export function PickSheet() {
-  const { store, now, closeSheet, openSheet } = useApp();
-  const items = [['sleep', 'Schlaf', 'sleep'], ['breast', 'Stillen', 'breast'], ['bottle', 'Flasche', 'bottle'], ['solid', store.child ? foodName(store.child, now) : 'Brei', 'solid'], ['wet', 'Windel', 'diaper'], ['pump', 'Abpumpen', 'pump'], ['growth', 'Gewicht, Größe', 'growth'], ['wake', 'Aufgewacht', 'wake'], ['temp', 'Temperatur', 'temp'], ['med', 'Medikament', 'med']];
+  const { store, now, closeSheet, openSheet, go: tab } = useApp();
+  const go = (/** @type {string} */ to, /** @type {string} */ part) => { closeSheet(); tab(to, part); };
+  const child = store.child;
+  const baby = !!child && (ageOf(child, now).weeks < 78 || store.milk(child.id).length > 0);
+  const items = [['sleep', 'Schlaf', 'sleep'], ['breast', 'Stillen', 'breast'], ['bottle', 'Flasche', 'bottle'], ['solid', store.child ? foodName(store.child, now) : 'Brei', 'solid'], ['wet', child?.potty ? 'Klein, Groß' : 'Windel', 'diaper'], ['pump', 'Abpumpen', 'pump'], ['growth', 'Gewicht, Größe', 'growth'], ['wake', 'Aufgewacht', 'wake'], ['temp', 'Temperatur', 'temp'], ['med', 'Medikament', 'med'], ['tooth', 'Zahn'], ['milestone', 'Meilenstein'], ...(baby ? [['milk', 'Milchvorrat']] : [])];
   return html`<${Sheet} title="Nachtragen" onClose=${closeSheet}>
-    <div class="grid3">${items.map(([tone, label, type]) => html`<button onClick=${() => openSheet({ kind: 'new', type })}><${Badge} tone=${tone} size=${58} /><b>${label}</b></button>`)}</div>
+    <div class="grid3">${items.map(([tone, label, type]) => html`<button onClick=${() => (type ? openSheet({ kind: 'new', type }) : tone === 'tooth' ? go('health', 'grow') : openSheet({ kind: tone }))}><${Badge} tone=${tone} size=${58} /><b>${label}</b></button>`)}</div>
   <//>`;
 }
 
@@ -93,8 +99,11 @@ function growthError(data) {
 /** Anlegen und Ändern in einem Blatt. @param {{id?:string, type?:string, finish?:boolean, plan?:string}} p */
 export function EditSheet(p) {
   const rec = useApp().store.records.get(p.id ?? '');
-  // Vorsorge hat ein eigenes Blatt mit Termin und Impfungen
-  return rec?.type === 'care' ? html`<${CareSheet} careKey=${rec.data.key} />` : html`<${EventSheet} ...${p} />`;
+  // Was einen Tag und keine Uhrzeit hat, hat ein eigenes Blatt
+  if (rec?.type === 'care') return html`<${CareSheet} careKey=${rec.data.key} />`;
+  if (rec?.type === 'tooth') return html`<${ToothSheet} code=${rec.data.tooth} />`;
+  if (rec?.type === 'milestone') return html`<${MilestoneSheet} id=${rec.id} />`;
+  return html`<${EventSheet} ...${p} />`;
 }
 
 /** finish: Timer beenden und dabei das Ende einstellen. plan: angelegtes Medikament. @param {{id?:string, type?:string, finish?:boolean, plan?:string}} p */
@@ -112,6 +121,7 @@ function EventSheet({ id, type, finish = false, plan }) {
     if (orig) return orig;
     const d = { ...draft(type ?? 'sleep', Math.floor(now / MIN) * MIN), child: store.child?.id };
     if (type === 'solid' && store.child && eatsMeals(store.child, d.start)) return { ...d, data: { ...d.data, meal: mealAt(store.events, d.child ?? '', d.start) } };
+    if (type === 'diaper' && store.child?.potty) return { ...d, data: { ...d.data, where: usualPlace(store.events, store.child) } };
     // Mit den letzten Angaben beginnen, bei der Temperatur nur mit der Stelle
     const last = type === 'pump' || type === 'temp' ? store.lastOf(d.child ?? '', [type]) : null;
     if (type === 'temp') return { ...d, data: { ...d.data, site: last?.data.site ?? d.data.site } };
@@ -123,6 +133,7 @@ function EventSheet({ id, type, finish = false, plan }) {
   const [mins, setMins] = useState({ L: Math.round(t0.L / MIN), R: Math.round(t0.R / MIN) });
   const [touched, setTouched] = useState(false);
   const [picked, setPicked] = useState(false);
+  const [shelf, setShelf] = useState(store.settings.milkPlace);
   if (id && !orig) return null;
   const data = (/** @type {any} */ p) => setE({ ...e, data: { ...e.data, ...p } });
 
@@ -170,7 +181,14 @@ function EventSheet({ id, type, finish = false, plan }) {
       rec.end = t;
     }
     if (id) store.update(id, { start: rec.start, end: rec.end, data: rec.data, note: rec.note });
-    else store.add(rec.child, rec.type, rec.start, rec.end, rec.data, rec.note);
+    else {
+      const made = store.add(rec.child, rec.type, rec.start, rec.end, rec.data, rec.note);
+      if (rec.type === 'pump') {
+        // Menge und Uhrzeit holt sich die Portion vom Abpumpen, so bleibt beides auch nach einer Korrektur gleich
+        if (shelf) store.add(rec.child, 'milk', rec.start, rec.start, { pump: made.id, place: shelf, at: rec.start });
+        store.set({ milkPlace: shelf });
+      }
+    }
     closeSheet();
   };
   const remove = () => {
@@ -181,12 +199,16 @@ function EventSheet({ id, type, finish = false, plan }) {
   };
   const kid = store.records.get(e.child);
   const meals = e.type === 'solid' && (!!e.data.meal || (!!kid && eatsMeals(kid, e.start)));
-  const name = meals ? 'Essen' : TYPE[/** @type {'sleep'} */ (e.type)];
+  const potty = e.type === 'diaper' && (!!kid?.potty || !!e.data.where);
+  const portion = e.type === 'pump' && id ? store.milk(e.child).find((p) => store.records.get(p.id).data.pump === id) : null;
+  const name = meals ? 'Essen' : potty ? 'Klein und Groß' : TYPE[/** @type {'sleep'} */ (e.type)];
   const tone = toneOf(e);
   const hint = e.type === 'diaper' && e.data.dirty && store.child ? stoolHint(e.data.color, ageOf(store.child, now).days) : '';
 
   return html`<${Sheet} title=${finish ? `${name} beenden` : id ? `${name} ändern` : `${name} ${e.type === 'temp' || e.type === 'med' ? 'eintragen' : 'nachtragen'}`} tone=${glyphOf(tone)} onClose=${closeSheet}>
     ${e.type === 'diaper' ? html`<${DiaperToggle} data=${e.data} onChange=${data} />` : null}
+    ${potty ? html`<${Choice} label="Wo?" value=${placeOf(e)} onChange=${(/** @type {string} */ where) => data({ where })} options=${Object.entries(WHERE)} />
+      ${placeOf(e) === 'potty' && !e.data.wet && !e.data.dirty ? html`<p class="quiet small">Gesessen, aber nichts gekommen. Auch das lässt sich festhalten.</p>` : null}` : null}
     <${TimeField} label=${isSleep ? 'Eingeschlafen' : e.type === 'breast' ? 'Beginn' : 'Uhrzeit'} value=${e.start} now=${now} onChange=${setStart} />
     ${isSleep ? live
       ? html`<p class="quiet">Schläft noch, bisher ${duration(now - e.start)}.</p>`
@@ -196,9 +218,11 @@ function EventSheet({ id, type, finish = false, plan }) {
         ${/** @type {const} */ (['L', 'R']).map((s) => html`<div><span class="label">${s === 'L' ? 'Links' : 'Rechts'}</span><${Stepper} label=${s === 'L' ? 'Links' : 'Rechts'} value=${mins[s]} step=${1} min=${0} max=${90} unit="min" onChange=${(/** @type {number} */ v) => { setTouched(true); setMins({ ...mins, [s]: v }); }} /></div>`)}
       </div>` : null}
     ${e.type === 'bottle' ? html`<${Stepper} label="Menge" value=${e.data.ml} step=${10} min=${5} max=${400} unit="ml" onChange=${(/** @type {number} */ ml) => data({ ml })} />
-      <${Choice} label="Inhalt" value=${e.data.what} onChange=${(/** @type {string} */ what) => data({ what })} options=${Object.entries(BOTTLE)} />` : null}
+      <${Choice} label="Inhalt" value=${e.data.what} onChange=${(/** @type {string} */ what) => data(what === 'mumi' ? { what } : { what, milk: undefined })} options=${Object.entries(BOTTLE)} />` : null}
     ${e.type === 'pump' ? html`<${Stepper} label="Menge" value=${e.data.ml} step=${10} min=${5} max=${500} unit="ml" onChange=${(/** @type {number} */ ml) => data({ ml })} />
-      <${Choice} label="Seite" value=${e.data.side} onChange=${(/** @type {string} */ side) => data({ side })} options=${Object.entries(PUMP)} />` : null}
+      <${Choice} label="Seite" value=${e.data.side} onChange=${(/** @type {string} */ side) => data({ side })} options=${Object.entries(PUMP)} />
+      ${id ? (portion ? html`<p class="quiet small">Liegt im Vorrat: ${SHELF[portion.place]}. Ändert ihr Menge oder Uhrzeit, ändert sich die Portion mit.</p>` : null)
+        : html`<div class="field"><span>Aufheben?</span><${Choice} label="Aufheben" pairs=${true} value=${shelf} onChange=${setShelf} options=${[['', 'Nein'], ['fridge', SHELF.fridge], ['icebox', SHELF.icebox], ['freezer', SHELF.freezer]]} /></div>`}` : null}
     ${e.type === 'temp' ? html`<${TempFields} e=${e} onChange=${data} />` : null}
     ${e.type === 'med' ? html`<${MedFields} e=${e} onChange=${data} />` : null}
     ${e.type === 'growth' ? html`<${GrowthFields} data=${e.data} onChange=${data} />` : null}
@@ -210,7 +234,7 @@ function EventSheet({ id, type, finish = false, plan }) {
       <${Choice} label="Beschaffenheit" value=${e.data.texture} onChange=${(/** @type {string} */ texture) => data({ texture })} options=${Object.entries(TEXTURE)} />` : null}
     <label class="field"><span>Notiz</span><input type="text" value=${e.note ?? ''} maxlength="300" onInput=${(/** @type {any} */ x) => setE({ ...e, note: x.target.value })} /></label>
     ${error && error !== EMPTY ? html`<p class="note" role="alert">${error}</p>` : null}
-    <button class="primary" data-tone=${tone === 'both' || tone === 'dry' ? 'wet' : tone} disabled=${!!error} onClick=${save}>Speichern</button>
+    <button class="primary" data-tone=${tone === 'both' || tone === 'dry' || tone === 'potty' ? 'wet' : tone} disabled=${!!error} onClick=${save}>Speichern</button>
     ${id && e.by && store.settings.devices.length > 1 ? html`<p class="quiet small center">Eingetragen von: ${phoneName(store, e.by)}</p>` : null}
     ${id ? html`<button class="link center-self" onClick=${remove}>Eintrag löschen</button>` : null}
   <//>`;

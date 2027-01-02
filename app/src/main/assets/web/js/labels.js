@@ -1,6 +1,8 @@
 // Gemeinsame Bezeichnungen für Oberfläche und Export.
 
 import { solidName } from './food.js';
+import { outName } from './potty.js';
+import { stepTitle } from './develop.js';
 import { CARE, degrees, partName } from './health.js';
 
 /** @type {Record<string,string>} */
@@ -13,7 +15,7 @@ export const SIDE = { L: 'Links', R: 'Rechts' };
 /** Beim Abpumpen. @type {Record<string,string>} */
 export const PUMP = { L: 'Links', B: 'Beide', R: 'Rechts' };
 /** Brei oder Essen steht hier nicht fest, siehe nameOf(). */
-export const TYPE = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', solid: 'Brei', diaper: 'Windel', wake: 'Aufgewacht', pump: 'Abpumpen', growth: 'Gewicht und Größe', temp: 'Temperatur', med: 'Medikament', care: 'Vorsorge' };
+export const TYPE = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', solid: 'Brei', diaper: 'Windel', wake: 'Aufgewacht', pump: 'Abpumpen', growth: 'Gewicht und Größe', temp: 'Temperatur', med: 'Medikament', care: 'Vorsorge', tooth: 'Zahn', milestone: 'Meilenstein' };
 
 const num = (/** @type {number} */ n, /** @type {number} */ digits) => n.toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: digits });
 /** @param {number} g */
@@ -33,12 +35,14 @@ export function brief(e) {
     case 'breast': return 'gestillt';
     case 'bottle': return `Flasche ${e.data.ml} ml`;
     case 'solid': return solidName(e);
-    case 'diaper': return e.data.wet && e.data.dirty ? 'Windel klein und groß' : e.data.dirty ? 'Windel groß' : e.data.wet ? 'Windel klein' : 'Windel trocken';
+    case 'diaper': return outName(e);
     case 'pump': return `abgepumpt ${e.data.ml} ml`;
     case 'growth': return 'gemessen';
     case 'temp': return degrees(e.data.c);
     case 'med': return e.data.name;
     case 'care': return careTitle(e);
+    case 'tooth': return 'neuer Zahn';
+    case 'milestone': return stepTitle(e);
     default: return 'aufgewacht';
   }
 }

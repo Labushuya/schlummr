@@ -3,6 +3,7 @@ import { clock, stopwatch } from '../time.js';
 import { sideTotals, suggestedSide } from '../rhythm.js';
 import { MEAL, eatsMeals, foodName, mealAt } from '../food.js';
 import { AMOUNT, BOTTLE, SIDE } from '../labels.js';
+import { StockPick } from './milk.js';
 import { haptic } from '../native.js';
 import { Choice, Sheet, Stepper, useApp } from './common.js';
 import { Glyph } from './icons.js';
@@ -36,23 +37,29 @@ export function BreastSheet() {
   <//>`;
 }
 
-export function BottleSheet() {
+/** @param {{milk?:string}} p milk: Portion aus dem Vorrat */
+export function BottleSheet({ milk }) {
   const { store, now, closeSheet } = useApp();
   const id = store.child?.id ?? '';
-  const [ml, setMl] = useState(store.settings.bottleMl);
-  const [what, setWhat] = useState(store.settings.bottleKind);
+  const given = milk ? store.milk(id).find((p) => p.id === milk) : null;
+  const [ml, setMl] = useState(given?.ml ?? store.settings.bottleMl);
+  const [what, setWhat] = useState(given ? 'mumi' : store.settings.bottleKind);
+  const [stock, setStock] = useState(given?.id ?? '');
   // Häufigste Mengen der letzten Zeit als Schnellwahl
   const usual = [...new Set([...store.events.filter((e) => e.type === 'bottle' && e.child === id).slice(-12).map((e) => e.data.ml), 60, 90, 120, 150])].slice(0, 5).sort((a, b) => a - b);
   const save = () => {
     haptic();
-    store.add(id, 'bottle', now, now, { ml, what });
-    store.set({ bottleMl: ml, bottleKind: what });
+    const taken = what === 'mumi' && stock;
+    store.add(id, 'bottle', now, now, { ml, what, ...(taken ? { milk: stock } : {}) });
+    // Die Menge einer Portion ist nicht die übliche Menge
+    store.set(taken ? { bottleKind: what } : { bottleMl: ml, bottleKind: what });
     closeSheet();
   };
   return html`<${Sheet} title="Flasche" tone="bottle" onClose=${closeSheet}>
     <${Stepper} label="Menge" value=${ml} step=${10} min=${5} max=${400} unit="ml" onChange=${setMl} />
     <div class="pills spread">${usual.map((u) => html`<button class=${u === ml ? 'on' : ''} onClick=${() => setMl(u)}>${u}</button>`)}</div>
     <${Choice} label="Inhalt" value=${what} onChange=${setWhat} options=${Object.entries(BOTTLE)} />
+    ${what === 'mumi' ? html`<${StockPick} value=${stock} onPick=${(/** @type {any} */ p) => { setStock(p?.id ?? ''); if (p) setMl(p.ml); }} />` : null}
     <button class="primary" data-tone="bottle" onClick=${save}>${ml} ml eintragen</button>
   <//>`;
 }

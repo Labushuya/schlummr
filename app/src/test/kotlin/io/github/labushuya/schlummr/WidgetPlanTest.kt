@@ -14,7 +14,13 @@ class WidgetPlanTest {
     private fun obj(vararg p: Pair<String, Any?>) = JSONObject().apply { for ((k, v) in p) put(k, v ?: JSONObject.NULL) }
     private fun arr(vararg p: Any) = JSONArray().apply { p.forEach { put(it) } }
 
-    private fun state(asleep: Boolean, feed: JSONObject? = null, who: String = "", fresh: Boolean = false): JSONObject {
+    private val stock = obj(
+        "total" to 1860, "shelves" to arr(obj("name" to "Aufgetaut", "ml" to 150, "n" to 1), obj("name" to "Kühlschrank", "ml" to 340, "n" to 3), obj("name" to "Tiefkühler", "ml" to 1370, "n" to 10)),
+        "rows" to JSONArray().apply { for (i in 0 until 14) put(obj("tone" to "pump", "text" to "120 ml, Kühlschrank", "short" to "120 ml", "when" to "bis Mo 14:10", "until" to now + (2 * i - 1) * hour)) },
+    )
+    private val places = arr(arr("potty", "Töpfchen"), arr("diaper", "Windel"), arr("missed", "Daneben"))
+
+    private fun state(asleep: Boolean, feed: JSONObject? = null, who: String = "", fresh: Boolean = false, potty: Boolean = false): JSONObject {
         val name = if (who.isEmpty()) "" else "$who "
         val doing = if (asleep) "schläft" else "wach"
         val title = "$name$doing seit 13:12".replaceFirstChar { it.uppercase() }
@@ -30,7 +36,7 @@ class WidgetPlanTest {
             obj("tone" to "bottle", "text" to "Flasche 110 ml", "short" to "110 ml", "when" to "23:05"),
         )
         fun since(tone: String, label: String, day: String = "") = obj("tone" to tone, "label" to label, "at" to now - 11 * hour, "day" to day, "text" to "110 ml, 11:15")
-        val days = JSONArray().apply { for (d in listOf("Do", "Fr", "Sa", "So", "Mo", "Di", "Mi")) put(obj("day" to d, "night" to 8 * hour, "nap" to 5 * hour, "feeds" to 9, "diapers" to 12)) }
+        val days = JSONArray().apply { for (d in listOf("Do", "Fr", "Sa", "So", "Mo", "Di", "Mi")) put(obj("day" to d, "night" to 8 * hour, "nap" to 5 * hour, "feeds" to 9, "diapers" to 12, "potty" to if (potty) 4 else 0)) }
         return obj(
             "who" to who, "palette" to "violett", "asleep" to asleep, "since" to if (fresh) 0L else now - 11 * hour - 12_345, "steps" to arr(step),
             "others" to if (who.isEmpty()) "" else "Maximilian: schläft seit 12:50", "sum" to if (fresh) "" else "Heute 9 h 11 geschlafen, 6-mal getrunken, 12 Windeln",
@@ -44,10 +50,11 @@ class WidgetPlanTest {
             "nights" to if (fresh) obj("sum" to "", "rows" to arr()) else obj("sum" to "Davor heute 8 h 02", "rows" to arr(obj("text" to "10:58 bis 11:40", "short" to "10:58", "when" to "42 min"), obj("text" to "08:05 bis 09:20", "short" to "08:05", "when" to "1 h 15"))),
             "week" to obj("days" to days, "mean" to "13 h 23"),
             "feeds" to arr("breast", "bottle", "solid"), "food" to "Essen", "meals" to arr(arr(0L, "lunch", "Mittag"), arr(now + hour, "snack", "Snack")), "feed" to feed, "side" to "L", "bottle" to obj("ml" to 120, "what" to "pre"),
+            "places" to if (potty) places else arr(), "place" to if (potty) "potty" else "", "milk" to if (fresh) obj("total" to 0, "shelves" to arr(), "rows" to arr()) else stock,
         )
     }
 
-    private val words = mapOf(R.string.w_mean to "im Schnitt", R.string.w_week to "Schlaf pro Tag", R.string.w_ml to "%d ml", R.string.w_taste to "probiert", R.string.side_right to "Rechts")
+    private val words = mapOf(R.string.w_mean to "im Schnitt", R.string.w_week to "Schlaf pro Tag", R.string.w_ml to "%d ml", R.string.w_taste to "probiert", R.string.side_right to "Rechts", R.string.w_milk_over to "abgelaufen", R.string.w_milk_name to "Milchvorrat")
     private fun face(state: JSONObject?, panel: String? = null, undo: String? = null) =
         Face(now, state, panel?.let { obj("mode" to it, "ml" to 120) }, undo) { words[it] ?: "Flasche" }
 
@@ -59,6 +66,9 @@ class WidgetPlanTest {
         "Seite wählen" to face(state(false), "breast"),
         "Menge wählen" to face(state(true), "bottle"),
         "Brei wählen" to face(state(false), "solid"),
+        "Töpfchen" to face(state(false, potty = true)),
+        "Ort wählen, klein" to face(state(false, potty = true), "wet"),
+        "Ort wählen, groß" to face(state(true, potty = true), "dirty"),
         "neu" to face(state(false, fresh = true)),
         "neu, trinkt" to face(state(false, obj("title" to "Trinkt links", "side" to "L", "base" to now - hour, "held" to 0L), fresh = true)),
         "nach dem Update" to face(null),
@@ -149,6 +159,28 @@ class WidgetPlanTest {
         assertTrue(texts(Widgets.Kind.QUICK, 420f, 110f).toString(), "Essen" in texts(Widgets.Kind.QUICK, 420f, 110f))
         assertTrue(texts(Widgets.Kind.ONE_SOLID, 70f, 92f).toString(), "Mittag" in texts(Widgets.Kind.ONE_SOLID, 70f, 92f))
         assertTrue(texts(Widgets.Kind.ONE_SOLID, 200f, 200f).toString(), "Essen" in texts(Widgets.Kind.ONE_SOLID, 200f, 200f))
+    }
+
+    @Test
+    fun `Mit Toepfchen fragt jede Taste nach dem Ort oder sagt, wohin sie eintraegt`() {
+        for (kind in Widgets.Kind.entries) for (w in listOf(50f, 70f, 134f, 202f, 269f, 340f, 600f)) for (h in listOf(50f, 92f, 186f, 279f, 400f, 700f)) {
+            val where = "${kind.key} ${w}x$h"
+            fun commands(name: String) = taps(plan(faces.getValue(name), kind, w, h)).map { (it.part as? Part.Button)?.command ?: (it.part as Part.Pill).command }
+            // Ohne Töpfchen trägt der Tipp sofort ein
+            assertTrue(where, commands("schläft").none { it.startsWith("WET") && it != "WET" || it.startsWith("DIRTY") && it != "DIRTY" })
+            val open = commands("Ort wählen, klein")
+            for (c in commands("Töpfchen").filter { it.startsWith("WET") }) {
+                if (c == "WET") assertTrue("$where: Auswahl fehlt, $open", open.containsAll(listOf("WETPOTTY", "WETDIAPER", "WETMISSED"))) else assertEquals(where, "WETNOW", c)
+            }
+        }
+    }
+
+    @Test
+    fun `Milchvorrat nennt die Menge und was abgelaufen ist`() {
+        fun texts(w: Float, h: Float) = plan(faces.getValue("schläft"), Widgets.Kind.MILK, w, h).mapNotNull { (it.part as? Part.Text)?.text }
+        for (w in 50..700 step 25) for (h in 50..700 step 25) assertTrue("$w x $h: ${texts(w.toFloat(), h.toFloat())}", texts(w.toFloat(), h.toFloat()).any { "1.860" in it })
+        val list = texts(270f, 300f)
+        assertEquals(list.toString(), 1, list.count { it == words[R.string.w_milk_over] })
     }
 
     @Test

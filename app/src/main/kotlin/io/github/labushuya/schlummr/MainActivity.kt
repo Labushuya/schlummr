@@ -218,7 +218,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val ACTION_SHORTCUT = "io.github.labushuya.schlummr.SHORTCUT"
-        private val SHORTCUTS = setOf("show", "sleep", "feed", "diaper", "health")
+        private val SHORTCUTS = setOf("show", "sleep", "feed", "diaper", "health", "milk")
         private var current: WeakReference<MainActivity>? = null
 
         /** Änderungen aus Benachrichtigungen an die offene Oberfläche geben. */

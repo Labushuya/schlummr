@@ -7,6 +7,9 @@ import { looksDouble, looksTwin, merge3, sameContent } from './merge.js';
 import { solidName } from './food.js';
 import { AMOUNT, BOTTLE, PUMP, STOOL, TEXTURE, careText } from './labels.js';
 import { SITE } from './health.js';
+import { isTooth, stepTitle, toothName } from './develop.js';
+import { SHELF, stockOf } from './milk.js';
+import { WHERE, placeOf } from './potty.js';
 import { sideTotals } from './rhythm.js';
 import { newer } from './update.js';
 
@@ -23,6 +26,12 @@ export const DEFAULTS = {
   feedHours: 0,
   /** Auch nachts ans Trinken erinnern. */
   feedNight: true,
+  /** Ans Töpfchen erinnern, so viele Stunden nach dem letzten Mal oder dem Aufwachen. */
+  pottyHours: 0,
+  /** Bevor eingelagerte Milch zu alt wird. */
+  milkRemind: true,
+  /** Wohin abgepumpte Milch zuletzt kam, leer heißt gleich gefüttert. */
+  milkPlace: '',
   /** Nachfragen, wenn ein Timer ungewöhnlich lange läuft. */
   remindLong: true,
   /** Bei Geschwistern: für wen erinnert wird. Ohne Angabe entscheidet das Alter, siehe wants() in live.js */
@@ -177,6 +186,25 @@ export class Store {
     const merged = { ...(prev?.deleted ? {} : prev?.data), key, ...rest };
     const at = merged.done ?? merged.planned ?? this.now();
     const rec = { by: this.settings.deviceId, ...prev, id: prev?.id ?? `care-${childId}-${key}`, kind: 'event', child: childId, type: 'care', start: at, end: at, data: merged, note, deleted: false, updatedAt: this.stamp(prev) };
+    this.commit([rec]);
+    return rec;
+  }
+  /** Milchvorrat eines Kindes, was zuerst weg muss zuerst. @param {string} childId */
+  milk(childId) {
+    return stockOf(this.records, childId, validRecord);
+  }
+  /** Durchgebrochene Zähne, je Zahn der neueste Stand. @param {string} childId @returns {Map<string, any>} */
+  teeth(childId) {
+    const out = new Map();
+    for (const e of this.events) if (e.child === childId && e.type === 'tooth' && (out.get(e.data.tooth)?.updatedAt ?? 0) < e.updatedAt) out.set(e.data.tooth, e);
+    return out;
+  }
+  /** Zahn oder Meilenstein aus der Liste. Die Kennung ergibt sich aus Kind und Schlüssel, so legen zwei Handys nie zwei an.
+   *  @param {string} child @param {'tooth'|'milestone'} type @param {string} key @param {number} at @param {string} note */
+  saveOnce(child, type, key, at, note) {
+    const id = `${type}-${child}-${key}`;
+    const prev = this.records.get(id);
+    const rec = { by: this.settings.deviceId, ...prev, id, kind: 'event', child, type, start: at, end: at, data: type === 'tooth' ? { tooth: key } : { key }, note, deleted: false, updatedAt: this.stamp(prev) };
     this.commit([rec]);
     return rec;
   }
@@ -380,7 +408,13 @@ export class Store {
   /** Doppelt eingetragen: einen behalten. @param {any} keep @param {any} drop @param {any} [data] */
   joinEvents(keep, drop, data) {
     const recs = [{ ...drop, deleted: true, mergedInto: keep.id, updatedAt: this.stamp(drop) }];
-    if (data) recs.push({ ...keep, data: { ...keep.data, ...data }, updatedAt: this.stamp(keep) });
+    // Die Flasche aus dem Vorrat bleibt aus dem Vorrat, und die Portion vom Abpumpen geht nicht verloren
+    const milk = keep.type === 'bottle' && !keep.data.milk && drop.data.milk ? { milk: drop.data.milk } : {};
+    if (data || milk.milk) recs.push({ ...keep, data: { ...keep.data, ...data, ...milk }, updatedAt: this.stamp(keep) });
+    if (keep.type === 'pump') {
+      const of = (/** @type {string} */ id) => [...this.records.values()].filter((r) => r.type === 'milk' && !r.deleted && r.data.pump === id);
+      if (!of(keep.id).length) for (const r of of(drop.id)) recs.push({ ...r, data: { ...r.data, pump: keep.id }, updatedAt: this.stamp(r) });
+    }
     this.commit(recs);
   }
   /** Kein Doppel: beide behalten und auf keinem Handy mehr fragen. @param {any} a @param {any} b */
@@ -595,14 +629,14 @@ export class Store {
     const q = (/** @type {any} */ v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
     const iso = (/** @type {number|null} */ t) => (t == null ? '' : new Date(t - new Date(t).getTimezoneOffset() * MIN).toISOString().slice(0, 16).replace('T', ' '));
     const rows = [['Art', 'Beginn', 'Ende', 'Minuten', 'Links min', 'Rechts min', 'ml', 'Klein', 'Groß', 'Gewicht g', 'Größe cm', 'Kopf cm', 'Temperatur °C', 'Details', 'Notiz']];
-    const names = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', diaper: 'Windel', wake: 'Aufgewacht', pump: 'Abgepumpt', growth: 'Gemessen', temp: 'Temperatur', med: 'Medikament', care: 'Vorsorge' };
+    /** @type {Record<string,string>} */ const names = { sleep: 'Schlaf', breast: 'Stillen', bottle: 'Flasche', tooth: 'Zahn', milestone: 'Meilenstein', wake: 'Aufgewacht', pump: 'Abgepumpt', growth: 'Gemessen', temp: 'Temperatur', med: 'Medikament', care: 'Vorsorge' };
     const dec = (/** @type {number|undefined} */ mm) => (mm ? String(mm / 10).replace('.', ',') : '');
     for (const e of this.events) {
       if (e.child !== childId) continue;
       const s = e.type === 'breast' ? sideTotals(e, this.now()) : null;
-      const detail = e.type === 'bottle' ? BOTTLE[e.data.what] ?? '' : e.type === 'solid' ? [e.data.meal && solidName(e), e.data.food, AMOUNT[e.data.amount]].filter(Boolean).join(', ') : e.type === 'diaper' ? [STOOL[e.data.color]?.name, TEXTURE[e.data.texture]].filter(Boolean).join(', ') : e.type === 'pump' ? PUMP[e.data.side] ?? '' : e.type === 'temp' ? SITE[e.data.site] ?? '' : e.type === 'med' ? [e.data.name, e.data.dose].filter(Boolean).join(', ') : e.type === 'care' ? careText(e) : '';
+      const detail = e.type === 'bottle' ? BOTTLE[e.data.what] ?? '' : e.type === 'solid' ? [e.data.meal && solidName(e), e.data.food, AMOUNT[e.data.amount]].filter(Boolean).join(', ') : e.type === 'diaper' ? [STOOL[e.data.color]?.name, TEXTURE[e.data.texture]].filter(Boolean).join(', ') : e.type === 'pump' ? PUMP[e.data.side] ?? '' : e.type === 'temp' ? SITE[e.data.site] ?? '' : e.type === 'med' ? [e.data.name, e.data.dose].filter(Boolean).join(', ') : e.type === 'care' ? careText(e) : e.type === 'tooth' ? toothName(e.data.tooth) : e.type === 'milestone' ? stepTitle(e) : '';
       rows.push([
-        e.type === 'solid' ? (e.data.meal ? 'Essen' : 'Brei') : names[e.type], iso(e.start), e.type === 'sleep' || e.type === 'breast' ? iso(e.end) : '',
+        e.type === 'solid' ? (e.data.meal ? 'Essen' : 'Brei') : e.type === 'diaper' ? WHERE[placeOf(e)] : names[e.type], iso(e.start), e.type === 'sleep' || e.type === 'breast' ? iso(e.end) : '',
         e.end != null && (e.type === 'sleep' || e.type === 'breast') ? String(Math.round((e.end - e.start) / MIN)) : '',
         s ? String(Math.round(s.L / MIN)) : '', s ? String(Math.round(s.R / MIN)) : '', e.data.ml ?? '',
         e.type === 'diaper' ? (e.data.wet ? 'ja' : 'nein') : '', e.type === 'diaper' ? (e.data.dirty ? 'ja' : 'nein') : '', e.data.g ?? '', dec(e.data.mm), dec(e.data.head), dec(e.data.c), detail, e.note ?? '',
@@ -612,8 +646,8 @@ export class Store {
   }
 }
 
-/** Kein Ereignis im Tagesverlauf: angelegte Medikamente und Vorsorge, die noch nicht war. @param {any} r */
-const hidden = (r) => r.type === 'plan' || (r.type === 'care' && !r.data.done);
+/** Kein Ereignis im Tagesverlauf: angelegte Medikamente, der Milchvorrat und Vorsorge, die noch nicht war. @param {any} r */
+const hidden = (r) => r.type === 'plan' || r.type === 'milk' || (r.type === 'care' && !r.data.done);
 
 /** @param {any} r */
 export function validRecord(r) {
@@ -623,7 +657,10 @@ export function validRecord(r) {
   if (r.type === 'plan' && typeof r.data?.name !== 'string') return false;
   if (r.type === 'care' && typeof r.data?.key !== 'string') return false;
   if (r.type === 'temp' && !Number.isFinite(r.data?.c)) return false;
-  return ['sleep', 'breast', 'bottle', 'solid', 'diaper', 'wake', 'pump', 'growth', 'temp', 'med', 'care', 'plan'].includes(r.type) && Number.isFinite(r.start) && (r.end == null || r.end >= r.start) && typeof r.data === 'object' && r.data !== null && (r.type !== 'breast' || Array.isArray(r.data.segments));
+  if (r.type === 'tooth' && !isTooth(r.data?.tooth ?? '')) return false;
+  if (r.type === 'milestone' && typeof r.data?.key !== 'string' && !r.data?.title) return false;
+  if (r.type === 'milk' && !(r.data?.place in SHELF && Number.isFinite(r.data.at))) return false;
+  return ['sleep', 'breast', 'bottle', 'solid', 'diaper', 'wake', 'pump', 'growth', 'temp', 'med', 'care', 'plan', 'milk', 'tooth', 'milestone'].includes(r.type) && Number.isFinite(r.start) && (r.end == null || r.end >= r.start) && typeof r.data === 'object' && r.data !== null && (r.type !== 'breast' || Array.isArray(r.data.segments));
 }
 
 export { HOUR };

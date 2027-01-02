@@ -36,6 +36,7 @@ export function ChildFields({ value, onChange, full = false }) {
     <div class="field"><span>Beikost heißt</span>
       <${Choice} label="Beikost heißt" value=${value.food ?? 'auto'} onChange=${(/** @type {string} */ v) => set({ food: v === 'auto' ? null : v })} options=${[['auto', 'Nach Alter'], ['brei', 'Brei'], ['essen', 'Essen']]} />
       <p class="quiet small">„Essen“ unterscheidet Frühstück, Mittag, Abend und Snack. Nach Alter wechselt die Taste am ersten Geburtstag, in der App und in den Widgets.</p></div>
+    <${Switch} label="Töpfchen" hint="Klein und Groß fragen dann, wo es landete: Töpfchen, Windel oder daneben. Auch in den Widgets." on=${!!value.potty} onChange=${(/** @type {boolean} */ potty) => set({ potty })} />
     <p class="quiet small">Ohne feste Bettzeit startet die App bei ${clockOfMinutes(norm)} (nach Alter) und lernt eure übliche Zeit dazu.</p>` : null}`;
 }
 
@@ -249,6 +250,9 @@ export function RemindSheet() {
       <${Choice} label="Nächste Mahlzeit" value=${s.feedHours} onChange=${(/** @type {number} */ feedHours) => remind(store, { feedHours })} options=${[[0, 'Aus'], [2.5, '2,5 h'], [3, '3 h'], [3.5, '3,5 h'], [4, '4 h']]} /></div>
     ${s.feedHours > 0 ? html`<${ForWhom} kind="feedFor" label="An die nächste Mahlzeit erinnern für" />
       <${Switch} label="Auch nachts daran erinnern" hint="Von der Bettzeit bis zum Morgen. Soll euer Kind nachts geweckt werden, lass es an." on=${s.feedNight} onChange=${(/** @type {boolean} */ feedNight) => store.set({ feedNight })} />` : null}
+    ${store.children.some((c) => c.potty) ? html`<div class="field"><span>Ans Töpfchen erinnern, gerechnet ab dem letzten Mal oder dem Aufwachen</span>
+      <${Choice} label="Töpfchen" value=${s.pottyHours} onChange=${(/** @type {number} */ pottyHours) => remind(store, { pottyHours })} options=${[[0, 'Aus'], [1, '1 h'], [1.5, '1,5 h'], [2, '2 h'], [3, '3 h']]} /></div>` : null}
+    ${store.children.some((c) => store.milk(c.id).length) ? html`<${Switch} label="Bevor Milch im Vorrat zu alt wird" hint="Rechtzeitig vorher, beim Tiefkühler zwei Wochen." on=${s.milkRemind} onChange=${(/** @type {boolean} */ milkRemind) => remind(store, { milkRemind })} />` : null}
     <${Switch} label="An Vorsorge und Impfungen denken" hint="Zeigt auf „Heute“, welche Untersuchung oder Impfung ansteht." on=${s.careHints} onChange=${(/** @type {boolean} */ careHints) => store.set({ careHints })} />
     <${Switch} label="Nach vergessenen Timern fragen" hint="Wenn Schlaf oder Stillen ungewöhnlich lange läuft." on=${s.remindLong} onChange=${(/** @type {boolean} */ remindLong) => remind(store, { remindLong })} />
     <p class="quiet small">Medikamente erinnern zu ihrer Uhrzeit, Termine am Abend davor. Beides steht unter „Gesundheit“.</p>
@@ -313,7 +317,7 @@ export function Settings() {
     <${Group} title="Im Alltag" hint="Was die App von sich aus tut und wie sie aussieht">
       <${Row} icon="bell" title="Erinnerungen" now=${reminders} mark=${blocked} onClick=${open('remind')} />
       <${Row} icon="look" title="Aussehen" now=${look} onClick=${open('look')} />
-      ${native.isAndroid ? html`<${Row} icon="widget" title="Widgets" now="Vier für den Startbildschirm, mit Prognose und Tasten" onClick=${open('widgets')} />` : null}
+      ${native.isAndroid ? html`<${Row} icon="widget" title="Widgets" now="Acht für den Startbildschirm, dazu eines je Taste" onClick=${open('widgets')} />` : null}
     <//>
 
     <${Group} title="Eure Daten" hint="Liegen nur auf euren Geräten">

@@ -13,6 +13,7 @@ const WIDGETS = /** @type {const} */ ([
   { key: 'ago', name: 'Zuletzt', text: 'Wie lange Trinken, Windel und Schlaf her sind. Läuft von selbst mit.', more: 'Größer: einzeln nach Stillen, Flasche, Klein und Groß' },
   { key: 'log', name: 'Tagesverlauf', text: 'Alles von heute und gestern, das Neueste zuerst.', more: 'Zum Blättern, ab Android 12' },
   { key: 'week', name: 'Woche', text: 'Schlaf der letzten sieben Tage, nachts und tagsüber.', more: 'Größer: Mahlzeiten und Windeln' },
+  { key: 'milk', name: 'Milchvorrat', text: 'Wie viel abgepumpte Milch da ist und was zuerst weg muss.', more: 'Größer: alle Portionen mit Platz und Datum' },
 ]);
 
 /** Je ein kleines Widget mit nur dieser Taste */

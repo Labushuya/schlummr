@@ -110,8 +110,21 @@ class Face(
     /** Welche Mahlzeit gerade dran ist, leer bei Brei. */
     val meal = meals.lastOrNull { it.getLong(0) <= now }?.getString(2).orEmpty()
 
+    /** Wo „Klein“ und „Groß“ landen können, Schlüssel und Name. Leer, solange das Kind nur Windeln trägt. */
+    val places = this.state?.optJSONArray("places")?.let { a -> (0 until a.length()).map { a.getJSONArray(it).getString(0) to a.getJSONArray(it).getString(1) } } ?: emptyList()
+
+    /** Dort landete es zuletzt. Das trägt eine Taste ohne Platz für die Auswahl ein. */
+    val place = text("place")
+    val placeName = places.find { it.first == place }?.second.orEmpty()
+
+    private val milk = this.state?.optJSONObject("milk")
+    val portions = milk?.optJSONArray("rows")?.objects() ?: emptyList()
+    val shelves = milk?.optJSONArray("shelves")?.objects() ?: emptyList()
+    val stock = ml(milk?.optInt("total") ?: 0)
+    fun ml(n: Int) = "%,d ml".format(java.util.Locale.GERMANY, n)
+
     /** Ab dann steht etwas anderes da. */
-    val turns = steps.map { it.optLong("at") } + meals.map { it.getLong(0) }
+    val turns = steps.map { it.optLong("at") } + meals.map { it.getLong(0) } + portions.map { it.optLong("until") }
     val sleepKey = if (asleep) "wake" else "sleep"
     private val feeds = this.state?.optJSONArray("feeds")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: listOf("breast", "bottle")
 
@@ -143,6 +156,7 @@ class Face(
     companion object {
         const val SINCE = " seit "
         val FEEDS = listOf("breast", "bottle", "solid")
+        val OUTS = listOf("wet", "dirty")
     }
 }
 
@@ -168,6 +182,7 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
             Widgets.Kind.AGO -> ago()
             Widgets.Kind.LOG -> log()
             Widgets.Kind.WEEK -> week()
+            Widgets.Kind.MILK -> milk()
             else -> single(kind.button)
         }
         return spots
@@ -299,7 +314,10 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
         val max = min(15f * fs, box.h * 0.58f)
         // Schmal überall die kurze Fassung, sonst wäre jede Zeile anders groß
         val tight = box.w < 190
-        val whens = r.optString("when").let { if (tight) it.removePrefix("bis ") else it }
+        // Milch, die zu lange liegt
+        val over = r.optLong("until").let { it in 1..face.now }
+        val late = if (over) Ink.HOT else Ink.SOFT
+        val whens = if (over) face.word(R.string.w_milk_over) else r.optString("when").let { if (tight) it.removePrefix("bis ") else it }
         val (time, timeSize) = pick(listOf(whens), box.w * 0.5f, max * 0.95f)
         val timeWide = min(measure(time, timeSize, false) + 2, box.w * 0.5f)
         val space = Box(box.x + left, box.y, box.w - left - timeWide - 6, box.h)
@@ -309,10 +327,10 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
             val x = box.x + (box.w - d - 5 - free).coerceAtLeast(0f) / 2
             spots.removeAt(spots.lastIndex)
             put(Box(x, box.y + (box.h - d) / 2, d, d), Part.Dot(tone))
-            return line(Box(x + d + 5, box.y, free, box.h), whens, max * 0.95f / fs, Ink.SOFT)
+            return line(Box(x + d + 5, box.y, free, box.h), whens, max * 0.95f / fs, late)
         }
         line(space, if (tight) listOf(r.optString("short")) else listOf(r.optString("text"), r.optString("short")), max / fs, Ink.PLAIN)
-        line(Box(box.right - timeWide, box.y, timeWide, box.h), time, max * 0.95f / fs, Ink.SOFT, Align.END)
+        line(Box(box.right - timeWide, box.y, timeWide, box.h), time, max * 0.95f / fs, late, Align.END)
     }
 
     /** Runde Tasten in Zeilen. @param rows die Zeilen, die es geworden sind */
@@ -344,10 +362,16 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
     }
 
     /** Ohne Platz für die Auswahl trägt die Taste direkt ein, was üblich ist. Dann steht das auch darauf. */
-    private fun direct(key: String, room: Box) = key in Face.FEEDS && !panelFits(key, room.w, room.h)
+    private fun direct(key: String, room: Box) = (key in Face.FEEDS || key in Face.OUTS && face.places.isNotEmpty()) && !panelFits(key, room.w, room.h)
 
     /** Wann zuletzt. Steht auf der Taste die Mahlzeit, die sie einträgt, gehörte die Uhrzeit darunter zu einer anderen. */
-    private fun time(key: String, room: Box) = if (key == "solid" && direct(key, room) && face.meal.isNotEmpty()) "" else face.time(key)
+    private fun time(key: String, room: Box) = when {
+        !direct(key, room) -> face.time(key)
+        key == "solid" && face.meal.isNotEmpty() -> ""
+        // Hier steht, wohin die Taste einträgt
+        key in Face.OUTS -> face.placeName
+        else -> face.time(key)
+    }
 
     private fun name(key: String, room: Box): String = when {
         key == "sleep" && face.since > 0 -> face.word(R.string.w_wake)
@@ -405,10 +429,11 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
         "bottle" -> width >= 176 && height >= 40 || width >= 92 && height >= 88
         "breast" -> width >= 104 && height >= 38 || width >= 50 && height >= 84
         "solid" -> width >= 156 && height >= 38 || width >= 100 && height >= 84 || width >= 50 && height >= 126
+        "wet", "dirty" -> face.places.isNotEmpty() && (width >= 204 && height >= 38 || width >= 132 && height >= 84 || width >= 66 && height >= 126)
         else -> false
     }
 
-    /** Auswahl nach dem Tipp auf Stillen, Flasche oder Brei. */
+    /** Auswahl nach dem Tipp auf Stillen, Flasche oder Brei, mit Töpfchen auch bei Klein und Groß. */
     private fun panel(area: Box, panel: JSONObject) {
         val mode = panel.optString("mode")
         if (mode == "bottle") {
@@ -441,14 +466,16 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
         val side = face.text("side")
         val pills = if (mode == "breast") {
             listOf(Part.Pill(face.word(R.string.side_left), "LEFT", if (side == "L") "breast" else ""), Part.Pill(face.word(R.string.side_right), "RIGHT", if (side == "R") "breast" else ""))
+        } else if (mode in Face.OUTS) {
+            face.places.map { (key, name) -> Part.Pill(name, mode.uppercase() + key.uppercase(), if (key == face.place) mode else "") }
         } else {
             listOf(Part.Pill(face.word(R.string.w_taste), "TASTE", ""), Part.Pill(face.word(R.string.w_some), "SOME", "solid"), Part.Pill(face.word(R.string.w_lots), "LOTS", ""))
         }
-        val each = if (mode == "breast") 52f else 50f
+        val each = if (mode == "breast") 52f else if (mode in Face.OUTS) 66f else 50f
         if (area.w >= pills.size * each && (area.h < 84 || area.w >= 230)) {
             val high = min(area.h, 54f)
             val a = area.mid(area.w, high)
-            val close = a.w >= pills.size * 56 + high + 6
+            val close = a.w >= pills.size * (each + 6) + high + 6
             if (close) round(Box(a.x, a.y, high, high), "close", "CLOSE")
             val from = if (close) high + 6 else 0f
             val wide = (a.w - from - 6 * (pills.size - 1)) / pills.size
@@ -456,7 +483,7 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
             return
         }
         // Schmal: untereinander, oder zu zweit nebeneinander mit dem Schließen als viertem Feld
-        val cols = if (mode == "solid" && area.w >= 100 && area.h < 126) 2 else 1
+        val cols = if (mode != "breast" && area.w >= 2 * each && area.h < 126) 2 else 1
         val rows = ceil(pills.size / cols.toFloat()).toInt()
         val high = min((area.h - 5 * (rows - 1)) / rows, 54f)
         val a = area.mid(area.w, high * rows + 5 * (rows - 1))
@@ -963,7 +990,7 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
             Block(1, 11f, 15f, 19f, 2f) { b -> names(if (gutter > 0 && h in 210f..380f) inner(b) else b, days) },
         ) + listOf(
             Block(4, 15f, 19f * fs, 23f * fs, 5f) { counts(it, "feeds", fed) },
-            Block(5, 15f, 19f * fs, 23f * fs, 3f) { counts(it, "diapers", "wet") },
+            Block(5, 15f, 19f * fs, 23f * fs, 3f) { if (days.any { d -> d.optInt("potty") > 0 }) counts(it, "potty", "potty") else counts(it, "diapers", "wet") },
         ).filter { gutter > 0 && h in 210f..380f } + listOf(
             Block(6, 13f, 16f * fs, 18f * fs, 6f) { b ->
                 val space = if (gutter > 0 && h in 210f..380f) inner(b) else b
@@ -977,12 +1004,56 @@ class WidgetPlan(private val face: Face, private val w: Float, private val h: Fl
                     x += min(wide + 28, space.w / 2)
                 }
             },
-        ).filter { a.w >= 120 } + (if (h <= 380f) emptyList() else listOf("feeds" to fed, "diapers" to "wet").flatMapIndexed { i, (key, tone) ->
+        ).filter { a.w >= 120 } + (if (h <= 380f) emptyList() else (listOf("feeds" to fed, "diapers" to "wet") + listOf("potty" to "potty").filter { days.any { d -> d.optInt("potty") > 0 } }).flatMapIndexed { i, (key, tone) ->
             listOf(
-                Block(7 + 2 * i, 16f, 20f * fs, 24f * fs, 12f) { line(it, face.word(if (i == 0) R.string.w_week_feeds else R.string.w_week_diapers), 15f, Ink.STRONG) },
+                Block(7 + 2 * i, 16f, 20f * fs, 24f * fs, 12f) { line(it, face.word(listOf(R.string.w_week_feeds, R.string.w_week_diapers, R.string.w_week_potty)[i]), 15f, Ink.STRONG) },
                 Block(7 + 2 * i, 52f, 76f, 150f, 3f) { counted(it, days, key, tone) },
             )
         }))
+    }
+
+    /** Milchvorrat: Menge, wo sie liegt, und die Portionen, die zuerst weg müssen. */
+    private fun milk() {
+        val a = Box(0f, 0f, w, h).inset(min(14f, w * 0.08f), min(pad, 12f))
+        val first = face.portions.firstOrNull() ?: return line(a, listOf(face.word(if (face.ready) R.string.w_milk_empty else R.string.widget_open), face.word(R.string.w_milk_empty_short)), 16f, Ink.SOFT, Align.CENTER)
+        val due = first.optString("when")
+        val over = first.optLong("until") <= face.now
+        val soon = listOf(if (over) face.word(R.string.w_milk_over) else due, if (over) face.word(R.string.w_milk_over) else due.removePrefix("bis "))
+        if (w < 100) {
+            return stack(a, listOf(
+                Block(2, 20f, min(a.w * 0.7f, 46f), min(a.w * 0.8f, 60f)) { b -> min(b.h, b.w).let { d -> put(b.mid(d, d), Part.Dot("pump")) } },
+                Block(0, 15f, 22f * fs, 28f * fs, 3f) { line(it, face.stock, 22f, Ink.STRONG, Align.CENTER) },
+                Block(1, 12f, 15f * fs, 18f * fs, 1f) { line(it, soon, 14f, if (over) Ink.HOT else Ink.SOFT, Align.CENTER) },
+            ))
+        }
+        if (h < 60) {
+            // Flach: Zeichen und Menge, mit mehr Breite auch bis wann
+            val d = min(a.h, 40f)
+            put(Box(a.x, a.y + (a.h - d) / 2, d, d), Part.Dot("pump"))
+            val t = a.rest(d + 8)
+            if (w < 190) return line(t, face.stock, 20f, Ink.STRONG)
+            line(t.left(t.w * 0.5f), face.stock, 20f, Ink.STRONG)
+            return line(t.rest(t.w * 0.5f + 6), soon, 15f, if (over) Ink.HOT else Ink.SOFT, Align.END)
+        }
+        val spread = face.shelves.map { "${it.optString("name")} ${face.ml(it.optInt("ml"))}" }
+        val head = Block(0, 18f, 24f * fs, 30f * fs) { b ->
+            val title = face.word(R.string.w_milk_name)
+            val right = min(measure(face.stock, min(20f * fs, b.h / LINE), true) + 4, b.w * 0.6f)
+            line(b.left(b.w - right - 8), listOf(title, title.take(5)), 16f, Ink.SOFT)
+            line(b.rest(b.w - right), face.stock, 20f, Ink.STRONG, Align.END)
+        }
+        if (a.w >= 150) {
+            val places = Block(2, 15f, 18f * fs, 21f * fs, 3f) { line(it, shorter(spread.joinToString(", ")), 14f, Ink.SOFT) }
+            return stack(a, listOf(head) + listOf(places).filter { spread.size > 1 } + rows(1, face.portions, 20))
+        }
+        // Schmal zählt die Menge mehr als das Datum. Das steht einmal, für die erste Portion
+        stack(a, listOf(head, Block(1, 15f, 18f * fs, 21f * fs, 2f) { line(it, soon, 14f, if (over) Ink.HOT else Ink.SOFT) }) + face.portions.take(20).fold(emptyList<Block>()) { list, r ->
+            list + Block(2 + list.size, 22f, 27f, 32f, 4f, after = list.lastOrNull()) { b ->
+                val d = min(b.h * 0.92f, 28f)
+                put(Box(b.x, b.y + (b.h - d) / 2, d, d), Part.Dot("pump"))
+                line(b.rest(d + 8), r.optString("short"), 15f, if (r.optLong("until") <= face.now) Ink.HOT else Ink.PLAIN)
+            }
+        })
     }
 
     /** Anzahl je Tag als Säule. */

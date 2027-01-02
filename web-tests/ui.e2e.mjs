@@ -200,6 +200,117 @@ await step('Größeres Kind: Essen statt Brei, mit Mahlzeit nach Uhrzeit, umstel
   assert.deepEqual([live.widget.food, live.widget.meals], ['Brei', []]);
 });
 
+await step('Töpfchen: einschalten, Ort mit einem Tipp ändern, nichts gekommen, Auswertung und Erinnerung', async () => {
+  const p = await phone({ birth: '2024-12-10' });
+  const last = p.locator('.last');
+  const where = () => last.getByRole('radiogroup', { name: 'Wo?' });
+  const tap = async (i) => { await p.locator('.quick button').nth(i).click(); await p.clock.runFor(200); };
+  await tap(3);
+  assert.equal(await where().count(), 0, 'ohne Töpfchen fragt niemand');
+  await p.getByLabel('Kind wechseln oder bearbeiten').click();
+  await p.getByRole('button', { name: 'Mila bearbeiten' }).click();
+  await p.getByRole('switch', { name: /^Töpfchen/ }).click();
+  await p.getByRole('button', { name: 'Speichern' }).click();
+  await tap(3);
+  assert.match(await last.innerText(), /Töpfchen klein/);
+  await where().getByRole('radio', { name: 'Daneben' }).click();
+  assert.match(await last.innerText(), /Daneben, klein/);
+  await tap(4);
+  assert.match(await last.innerText(), /Töpfchen groß/, 'daneben ist nie die Vorgabe');
+  await where().getByRole('radio', { name: 'Windel' }).click();
+  await tap(3);
+  assert.match(await last.innerText(), /Windel klein/, 'wie zuletzt');
+  await where().getByRole('radio', { name: 'Töpfchen' }).click();
+  await last.getByRole('button', { name: 'Klein', exact: true }).click();
+  assert.match(await last.innerText(), /Töpfchen, nichts gekommen/);
+  const live = await p.live();
+  assert.deepEqual([live.widget.places.map((x) => x[1]), live.widget.place], [['Töpfchen', 'Windel', 'Daneben'], 'potty']);
+  const today = live.widget.week.days.at(-1);
+  await p.locator('.tabs').getByText('Auswertung').click();
+  // Gerade eben: daneben klein, Windel groß, Töpfchen ohne Ergebnis
+  assert.match((await p.locator('main').innerText()).replace(/\u2060/g, ''), /Töpfchen\s+0-mal, 1-mal daneben/);
+  assert.equal(today.potty, 0);
+  await p.getByLabel('Einstellungen').click().catch(() => {});
+  await p.locator('.tabs').getByText('Heute').click();
+  await p.getByLabel(/^Einstellungen/).click();
+  await p.locator('.group').getByText('Erinnerungen', { exact: true }).click();
+  await p.getByRole('radiogroup', { name: 'Töpfchen' }).getByRole('radio', { name: '2 h' }).click();
+  const r = (await p.live()).reminders.find((x) => x.key.startsWith('potty.'));
+  assert.equal(r.what, 'diaper');
+  assert.match(r.title, /Mila: aufs Töpfchen\?/);
+});
+
+await step('Zähne und Meilensteine: antippen, ändern, löschen, im Verlauf', async () => {
+  const p = await phone({ birth: '2025-12-10' });
+  await p.getByText('Nachtragen').click();
+  await p.locator('.grid3').getByText('Zahn', { exact: true }).click();
+  const tooth = p.getByRole('button', { name: /^Unten rechts, mittlerer Schneidezahn/ });
+  await tooth.click();
+  assert.match(await p.locator('.sheet').innerText(), /6\. bis 8\. Monat/);
+  await p.getByRole('button', { name: 'Zahn ist da' }).click();
+  assert.equal(await tooth.getAttribute('aria-pressed'), 'true');
+  assert.match(await p.locator('main').innerText(), /1 von 20/);
+  await p.locator('.pills').getByText('Lacht laut').click();
+  await p.getByRole('button', { name: 'Speichern' }).click();
+  assert.match(await p.locator('.events').innerText(), /Lacht laut/);
+  assert.equal(await p.locator('.pills').getByText('Lacht laut').count(), 0, 'nicht zweimal');
+  await p.getByRole('button', { name: 'Eigener' }).click();
+  await p.getByLabel('Was war es?').fill('Erstes Mal im Meer');
+  await p.getByLabel('Wann war es?').fill('2024-01-01');
+  assert.match(await p.locator('.sheet').innerText(), /vor der Geburt/);
+  assert.ok(await p.getByRole('button', { name: 'Speichern' }).isDisabled());
+  await p.getByLabel('Wann war es?').fill('2026-08-03');
+  await p.getByRole('button', { name: 'Speichern' }).click();
+  assert.match(await p.locator('.events').innerText(), /Erstes Mal im Meer\s+mit 7 Monaten/);
+  await p.locator('.tabs').getByText('Verlauf').click();
+  await p.getByRole('radio', { name: 'Gesundheit' }).click();
+  await p.locator('.event', { hasText: 'Neuer Zahn' }).click();
+  await p.getByRole('button', { name: 'Doch nicht da, löschen' }).click();
+  assert.equal(await p.locator('.event', { hasText: 'Neuer Zahn' }).count(), 0);
+  await p.getByRole('button', { name: 'Rückgängig' }).click();
+  assert.equal(await p.locator('.event', { hasText: 'Neuer Zahn' }).count(), 1);
+});
+
+await step('Milchvorrat: abpumpen, einlagern, auftauen, füttern, Flasche löschen legt zurück', async () => {
+  const p = await phone({ birth: '2026-10-08' });
+  const card = p.locator('.card', { hasText: 'Milchvorrat' });
+  assert.equal(await card.count(), 0, 'ohne Vorrat keine Karte');
+  await p.getByText('Nachtragen').click();
+  await p.locator('.grid3').getByText('Abpumpen', { exact: true }).click();
+  await p.getByRole('radiogroup', { name: 'Aufheben' }).getByRole('radio', { name: 'Kühlschrank' }).click();
+  await p.getByRole('button', { name: 'Speichern' }).click();
+  assert.match(await card.innerText(), /80 ml/);
+  await p.locator('.last').getByText('+10 ml').click();
+  assert.match(await card.innerText(), /90 ml/, 'die Portion zieht mit');
+  await card.locator('button').click();
+  await p.locator('.sheet .event').click();
+  await p.getByRole('button', { name: 'In den Tiefkühler' }).click();
+  await p.getByRole('button', { name: 'Rückgängig' }).click();
+  await card.locator('button').click();
+  assert.match(await p.locator('.sheet').innerText(), /Kühlschrank/);
+  await p.getByRole('button', { name: 'Portion dazulegen' }).click();
+  await p.getByRole('button', { name: '1 Portionen mehr' }).or(p.getByRole('button', { name: '1 Portion mehr' })).click();
+  await p.getByRole('radio', { name: 'Tiefkühler' }).click();
+  await p.getByRole('button', { name: 'Dazulegen' }).click();
+  assert.match(await card.innerText(), /290 ml/, '90 und zweimal 100');
+  await card.locator('button').click();
+  await p.locator('.sheet .event', { hasText: '100 ml' }).first().click();
+  await p.getByRole('button', { name: 'Auftauen' }).click();
+  assert.match(await card.innerText(), /zuerst 100 ml bis morgen/);
+  await p.locator('.quick button').nth(1).click();
+  await p.getByRole('radio', { name: 'Muttermilch' }).click();
+  await p.locator('.stock button', { hasText: '100 ml' }).first().click();
+  await p.getByRole('button', { name: '100 ml eintragen' }).click();
+  assert.match(await card.innerText(), /190 ml/);
+  assert.equal((await p.live()).widget.milk.total, 190);
+  await p.locator('.last').getByLabel('Eintrag löschen').click();
+  assert.match(await card.innerText(), /290 ml/, 'Flasche gelöscht, Portion wieder da');
+  await p.getByRole('button', { name: 'Rückgängig' }).click();
+  assert.match(await card.innerText(), /190 ml/);
+  const r = (await p.live()).reminders.filter((x) => x.key.startsWith('milk.'));
+  assert.ok(r.length >= 1 && r.every((x) => x.what === 'milk'));
+});
+
 await step('Auswertung und Verlauf: jede Zahl mit der Hand nachgezählt', async () => {
   const p = await phone({ birth: '2025-05-15' });
   await p.evaluate(() => {
@@ -679,9 +790,9 @@ await step('Betrieb mit Android-Brücke (nachgebildet)', async () => {
   await p.locator('.sheet').getByLabel('Schließen').click();
   assert.equal(await p.getByRole('button', { name: /^Automatisch sichern Täglich, zuletzt heute/ }).count(), 1);
   await p.getByRole('button', { name: /^Widgets/ }).click();
-  for (const n of ['Überblick', 'Schlaf', 'Tageskreis', 'Eintragen', 'Zuletzt', 'Tagesverlauf', 'Woche', 'Taste Schlaf', 'Taste Stillen', 'Taste Flasche', 'Taste Brei', 'Taste Klein', 'Taste Groß']) await p.getByRole('button', { name: `${n} hinzufügen`, exact: true }).click();
-  assert.deepEqual(await fake(() => globalThis.__fake.calls.filter((c) => c.startsWith('pin'))), ['today', 'sleep', 'ring', 'quick', 'ago', 'log', 'week', 'one-sleep', 'one-breast', 'one-bottle', 'one-solid', 'one-wet', 'one-dirty'].map((k) => `pin ${k}`));
-  assert.ok(await p.locator('.widgets img').evaluateAll((l) => l.length === 7 && l.every((i) => i.complete && i.naturalWidth > 100)), 'Bilder der Widgets fehlen');
+  for (const n of ['Überblick', 'Schlaf', 'Tageskreis', 'Eintragen', 'Zuletzt', 'Tagesverlauf', 'Woche', 'Milchvorrat', 'Taste Schlaf', 'Taste Stillen', 'Taste Flasche', 'Taste Brei', 'Taste Klein', 'Taste Groß']) await p.getByRole('button', { name: `${n} hinzufügen`, exact: true }).click();
+  assert.deepEqual(await fake(() => globalThis.__fake.calls.filter((c) => c.startsWith('pin'))), ['today', 'sleep', 'ring', 'quick', 'ago', 'log', 'week', 'milk', 'one-sleep', 'one-breast', 'one-bottle', 'one-solid', 'one-wet', 'one-dirty'].map((k) => `pin ${k}`));
+  assert.ok(await p.locator('.widgets img').evaluateAll((l) => l.length === 8 && l.every((i) => i.complete && i.naturalWidth > 100)), 'Bilder der Widgets fehlen');
   await p.locator('.sheet').getByLabel('Schließen').click();
   // Update: von selbst gefunden, erst Freigabe, dann Fortschritt, Fehler und neuer Versuch
   assert.equal(await fake(() => globalThis.__fake.calls.filter((c) => c === 'check').length), 1);

@@ -89,7 +89,9 @@ export function looksDouble(a, b, now) {
   if (a.distinct?.includes(b.id) || b.distinct?.includes(a.id)) return false;
   const gap = Math.abs(a.start - b.start);
   switch (a.type) {
-    case 'diaper': return gap <= 10 * MIN;
+    // Erst daneben, dann doch aufs Töpfchen: Das sind zwei
+    case 'diaper': return gap <= 10 * MIN && (!a.data.where || !b.data.where || a.data.where === b.data.where);
+    case 'milestone': return !!a.data.title && (a.data.title ?? '').trim().toLowerCase() === (b.data.title ?? '').trim().toLowerCase();
     case 'bottle': return gap <= 15 * MIN;
     case 'pump': return gap <= 15 * MIN;
     // Dieselbe Mahlzeit trägt das zweite Handy oft erst nach dem Abräumen ein. Mittagessen und Snack sind zweierlei.

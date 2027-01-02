@@ -3,6 +3,8 @@
 import { addDays, clock, dateOf, duration, fromIsoDate, startOfDay } from './time.js';
 import { SITE, careItems, careState, degrees, dosesOf, partName, planText } from './health.js';
 import { foodName, solidName } from './food.js';
+import { outName } from './potty.js';
+import { TEETH, stepTitle, toothName } from './develop.js';
 import { ageLabel, averages, dayStats, noted, statusOf } from './rhythm.js';
 import { STOOL, TYPE, careTitle, cm, kg } from './labels.js';
 
@@ -42,7 +44,9 @@ export function buildReport(store, child, days, now, version) {
 
   const sleep = mean('sleep', (d) => d.sleepDay + d.sleepNight);
   const ml = mean('food', (d) => d.ml);
-  const overview = `<dl>${[['Schlaf am Tag', show(sleep, (v) => duration(v))], ['Mahlzeiten am Tag', show(mean('food', (d) => d.feeds + d.solids), (v) => num(v))], ['Windeln klein, groß', `${show(mean('diaper', (d) => d.wet), (v) => num(v))} / ${show(mean('diaper', (d) => d.dirty), (v) => num(v))}`], ['Aus der Flasche', ml ? `${num(ml, 0)} ml` : 'keine']]
+  const sum = (/** @type {'potty'|'missed'|'filled'} */ k) => stats.reduce((a, d) => a + d[k], 0);
+  const potty = sum('potty') || sum('missed') ? [['Ins Töpfchen', `${sum('potty')} von ${sum('potty') + sum('missed') + sum('filled')}`]] : [];
+  const overview = `<dl>${[['Schlaf am Tag', show(sleep, (v) => duration(v))], ['Mahlzeiten am Tag', show(mean('food', (d) => d.feeds + d.solids), (v) => num(v))], [child.potty ? 'Klein, groß am Tag' : 'Windeln klein, groß', `${show(mean('diaper', (d) => d.wet), (v) => num(v))} / ${show(mean('diaper', (d) => d.dirty), (v) => num(v))}`], ['Aus der Flasche', ml ? `${num(ml, 0)} ml` : 'keine'], ...potty]
     .map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join('')}</dl><p style="margin-top:2mm">${full.length ? `Durchschnitt aus ${full.length} ganzen Tagen mit Einträgen. Tage, an denen von einer Art nichts eingetragen ist, zählen dort nicht mit.` : 'Noch kein ganzer Tag mit Einträgen.'}</p>`;
 
   const head = ['', 'Nacht', 'Tag', 'Gestillt', 'Flasche', foodName(child, now), 'Klein', 'Groß'];
@@ -72,18 +76,23 @@ export function buildReport(store, child, days, now, version) {
     .map((i) => { const r = care.get(i.key); return [dateOf(r.data.done), i.title, (r.data.got ?? []).map(partName).join(', '), esc(r.note)]; });
   const ask = items.filter((i) => { const r = care.get(i.key); return r?.note && !r.data.done && careState(i, r, now) !== 'skip'; }).map((i) => `<li>${esc(care.get(i.key).note)} (${i.title})</li>`).join('');
   const odd = of('diaper').filter((e) => ['pale', 'red', 'black'].includes(e.data.color)).reverse().map((e) => [stamp(e.start), `Stuhl ${STOOL[e.data.color].name}`, esc(e.note)]);
-  const notes = list.filter((e) => e.note && e.start >= from && !['temp', 'care'].includes(e.type) && !(e.type === 'diaper' && ['pale', 'red', 'black'].includes(e.data.color))).reverse()
-    .map((e) => [stamp(e.start), e.type === 'care' ? careTitle(e) : e.type === 'solid' ? solidName(e) : TYPE[/** @type {'sleep'} */ (e.type)], esc(e.note)]);
+  const teeth = store.teeth(child.id);
+  const newest = [...teeth.values()].filter((e) => e.start >= from).map((e) => toothName(e.data.tooth));
+  const steps = all.filter((e) => e.type === 'milestone').slice(-15).reverse().map((e) => [dateOf(e.start), ageLabel(child, e.start), esc(stepTitle(e)), esc(e.note)]);
+  const growing = [teeth.size ? `<p>${teeth.size} von ${TEETH.length} Milchzähnen eingetragen${newest.length ? `, neu im Zeitraum: ${newest.join('; ')}` : ''}.</p>` : '', steps.length ? table(['Tag', 'Alter', 'Meilenstein', 'Notiz'], steps) : ''].join('');
+  const notes = list.filter((e) => e.note && e.start >= from && !['temp', 'care', 'milestone'].includes(e.type) && !(e.type === 'diaper' && ['pale', 'red', 'black'].includes(e.data.color))).reverse()
+    .map((e) => [stamp(e.start), e.type === 'care' ? careTitle(e) : e.type === 'solid' ? solidName(e) : e.type === 'diaper' ? outName(e) : TYPE[/** @type {'sleep'} */ (e.type)], esc(e.note)]);
 
   return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Bericht für ${esc(child.name)}</title><style>${CSS}</style></head><body>
 <header><div><h1>${esc(child.name)}</h1><p>geboren am ${dateOf(fromIsoDate(child.birth))}, ${ageLabel(child, now)} alt${child.due ? `, errechneter Termin ${dateOf(fromIsoDate(child.due))}` : ''}</p></div>
 <div><b>${short(from)} bis ${dateOf(now)}</b><p>${days} Tage</p></div></header>
 ${overview}
 ${part('Fragen an die Praxis', ask && `<ul>${ask}</ul>`)}
-${part('Auffällige Windeln', odd.length ? table(['Zeit', 'Was', 'Notiz'], odd) : '')}
+${part('Auffälliger Stuhl', odd.length ? table(['Zeit', 'Was', 'Notiz'], odd) : '')}
 ${part('Temperatur', temps.length ? table(['Zeit', 'Temperatur', 'Gemessen', 'Notiz'], temps) : '')}
 ${part('Medikamente', meds.length ? table(['Mittel', 'Plan', 'Gaben', 'Wann'], meds, true) : '')}
 ${part('Gewicht und Größe', growth.length ? table(['Tag', 'Gewicht', 'Größe', 'Kopfumfang'], growth) : '')}
+${part('Entwicklung', growing)}
 ${part(days <= WEEKLY ? 'Tag für Tag' : 'Woche für Woche, Durchschnitt je Tag', rows.length ? table(head, rows) : '<p>Im Zeitraum ist nichts eingetragen.</p>')}
 ${part('Untersuchungen und Impfungen', done.length ? table(['Tag', 'Termin', 'Geimpft', 'Notiz'], done) : '')}
 ${part('Notizen', notes.length ? table(['Zeit', 'Eintrag', 'Notiz'], notes) : '')}

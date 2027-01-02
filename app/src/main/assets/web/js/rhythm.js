@@ -2,13 +2,14 @@
 // Reine Funktionen ohne DOM und ohne Speicher, damit alles testbar bleibt.
 // Herkunft der Zahlen: docs/QUELLEN.md
 
+import { placeOf } from './potty.js';
 import { MIN, HOUR, DAY, WEEK, startOfDay, addDays, atMinute, minuteOfDay, fromIsoDate, calendarDays } from './time.js';
 
 /**
  * @typedef {{id:string, kind:'child', name:string, birth:string, due?:string|null,
- *   bedtime?:number|null, morning?:number|null, palette?:'violett'|'pflaume', food?:'brei'|'essen'|null, updatedAt:number, deleted?:boolean}} Child
+ *   bedtime?:number|null, morning?:number|null, palette?:'violett'|'pflaume', food?:'brei'|'essen'|null, potty?:boolean, updatedAt:number, deleted?:boolean}} Child
  * @typedef {{side:'L'|'R', start:number, end:number|null}} Segment
- * @typedef {{id:string, kind:'event', child:string, type:'sleep'|'breast'|'bottle'|'solid'|'diaper'|'wake'|'pump'|'growth'|'temp'|'med'|'care'|'plan',
+ * @typedef {{id:string, kind:'event', child:string, type:'sleep'|'breast'|'bottle'|'solid'|'diaper'|'wake'|'pump'|'growth'|'temp'|'med'|'care'|'plan'|'milk'|'tooth'|'milestone',
  *   start:number, end:number|null, data:any, note?:string, by?:string, updatedAt:number, deleted?:boolean}} Event
  */
 
@@ -511,7 +512,7 @@ export function dayStats(child, events, day, now, model) {
   const end = startOfDay(addDays(day, 1));
   /** @type {{a:number,b:number,night:boolean}[]} */
   const spans = [];
-  const r = { day, sleepDay: 0, sleepNight: 0, naps: 0, longest: 0, feeds: 0, breast: 0, left: 0, right: 0, bottles: 0, ml: 0, solids: 0, wet: 0, dirty: 0, diapers: 0, pumps: 0, pumped: 0, spans };
+  const r = { day, sleepDay: 0, sleepNight: 0, naps: 0, longest: 0, feeds: 0, breast: 0, left: 0, right: 0, bottles: 0, ml: 0, solids: 0, wet: 0, dirty: 0, diapers: 0, potty: 0, missed: 0, filled: 0, outs: 0, pumps: 0, pumped: 0, spans };
   /** @type {Event[]} */ const sleeps = [];
   for (const e of events) {
     // Geht die Uhr des anderen Handys vor, ist sein Eintrag noch nicht passiert
@@ -537,7 +538,12 @@ export function dayStats(child, events, day, now, model) {
       r.pumps++;
       r.pumped += e.data.ml || 0;
     } else if (e.type === 'diaper') {
-      r.diapers++;
+      // Klein und Groß zählen überall, Windeln nur, wenn es eine war. Im Töpfchen, daneben, volle Windel: nur mit Ergebnis
+      const place = placeOf(e);
+      const any = e.data.wet || e.data.dirty;
+      r.outs++;
+      if (place === 'diaper') r.diapers++;
+      if (any) r[place === 'diaper' ? 'filled' : place]++;
       if (e.data.wet) r.wet++;
       if (e.data.dirty) r.dirty++;
     }
@@ -563,7 +569,7 @@ export function dayStats(child, events, day, now, model) {
 /** @typedef {ReturnType<typeof dayStats>} DayStats */
 
 /** Was an einem Tag dasteht. Ein Tag ohne Schlafeintrag heißt nicht, dass das Kind nicht geschlafen hat. @type {Record<'sleep'|'food'|'diaper', (d:DayStats)=>boolean>} */
-const NOTED = { sleep: (d) => d.sleepDay + d.sleepNight > 0, food: (d) => d.feeds + d.solids > 0, diaper: (d) => d.diapers > 0 };
+const NOTED = { sleep: (d) => d.sleepDay + d.sleepNight > 0, food: (d) => d.feeds + d.solids > 0, diaper: (d) => d.outs > 0 };
 const DAILY = ['sleep', 'breast', 'bottle', 'solid', 'diaper'];
 
 /**

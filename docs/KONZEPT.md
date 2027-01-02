@@ -25,6 +25,12 @@ Nachts um drei mit einer Hand bedienbar: Ein Tipp hält den Moment fest, Details
 - **Gegenprobe:** `web-tests/rechnen.test.mjs` zählt zufällige Tagebücher Minute für Minute nach, mit Zeitumstellung, Geschwistern, Gelöschtem und doppelt Eingetragenem. Neue Zahlen kommen dort dazu.
 - **Überschneidet sich Schlaf**, zählt die gemeinsame Zeit einmal. Was nach der Uhr dieses Handys noch nicht war, zählt noch nicht.
 
+## Töpfchen, Milch und Entwicklung
+
+- **Töpfchen** ist keine eigene Art: Der Eintrag bleibt `diaper`, `data.where` sagt `potty`, `diaper` oder `missed`. Ältere Apps zählen ihn als Windel. Gefragt wird nur, wenn es beim Kind eingeschaltet ist. Vorgabe ist der letzte Ort, nie „daneben“.
+- **Milchvorrat:** Eine Portion (`milk`) ist ein eigener Datensatz und kein Eintrag im Verlauf. Menge und Uhrzeit holt sie sich vom Abpumpen (`data.pump`), und verbraucht ist sie, solange es eine Flasche mit `data.milk` gibt. So stimmt der Vorrat nach jeder Korrektur und jedem „Rückgängig“ von selbst (`stockOf` in `js/milk.js`).
+- **Zähne und Meilensteine** aus der Liste haben feste Kennungen aus Kind und Schlüssel, zwei Handys legen nie zwei an. Die App hält fest und bewertet nicht: kein „zu spät“, kein Vergleich.
+
 ## Gesundheit
 
 - **Die App schlägt nie eine Menge, einen Abstand oder eine Höchstzahl vor.** Gerechnet wird nur mit dem, was die Familie aus Rezept oder Beipackzettel einträgt. Ohne Angabe keine Warnung.
@@ -50,7 +56,7 @@ Nachts um drei mit einer Hand bedienbar: Ein Tipp hält den Moment fest, Details
 
 - **Alles ist ein Datensatz mit `updatedAt`**, Löschen setzt nur eine Markierung.
 - **Nichts geht verloren:** Zu ungesendeten Änderungen merkt sich jedes Handy den letzten gemeinsamen Stand (`base`). Weicht der Server davon ab, schickt er seinen Stand zurück, und die App führt Feld für Feld zusammen (`js/merge.js`). Haben beide dasselbe Feld verschieden geändert, gilt vorerst der neuere Stand und die App fragt nach.
-- **Annahmen:** Zeiten bis 5 Minuten Abstand gelten als gleich. Doppelt ist ein Eintrag nur, wenn er von einem anderen Handy kommt und nah genug liegt (Windel 10, Flasche und Abpumpen 15, Brei und Snack 20, dieselbe Mahlzeit 60, Messung und Medikament 60, Temperatur 5 Minuten, Schlaf und Stillen ab halber Überschneidung). Ein doppeltes Kind erkennt die App an Name und Geburtsdatum.
+- **Annahmen:** Zeiten bis 5 Minuten Abstand gelten als gleich. Doppelt ist ein Eintrag nur, wenn er von einem anderen Handy kommt und nah genug liegt (Windel 10, Flasche und Abpumpen 15, Brei und Snack 20, dieselbe Mahlzeit 60, Klein und Groß nur am selben Ort, Messung und Medikament 60, Temperatur 5 Minuten, Schlaf und Stillen ab halber Überschneidung). Ein doppeltes Kind erkennt die App an Name und Geburtsdatum.
 - **Verschlüsselt:** Ab 0.5.0 sprechen App und Server über `/sealed`: HMAC-SHA512 im Zählermodus, Prüfwert HMAC-SHA256, eigene Schlüssel je Richtung, abgeleitet aus dem Zugangsschlüssel. Eine Antwort ist an die Anfrage gebunden. Statt TLS, weil das im Heimnetz ein eigenes Zertifikat auf jedem Handy hieße, statt AES, weil die Python-Standardbibliothek es nicht kann. Drei Fassungen (`server.py`, `Seal.kt`, `js/seal.js`), gemeinsame Prüfwerte in `web-tests/seal.json`. Hat ein Server einmal verschlüsselt geantwortet, fällt die App nie wieder auf unverschlüsselt zurück.
 - **Rückstand erkennen:** Der Server merkt sich je Handy, bis wohin es beliefert ist. Kennt ein Handy mehr, wurde er zurückgesetzt, und beide schicken sich alles noch einmal.
 - **Selbstheilung:** Eine beschädigte Datenbank legt der Server beiseite, nimmt die letzte gute Sicherung und bekommt den Rest von den Handys.
