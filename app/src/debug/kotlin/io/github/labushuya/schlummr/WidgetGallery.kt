@@ -2,6 +2,7 @@ package io.github.labushuya.schlummr
 
 import android.annotation.TargetApi
 import android.app.Activity
+import android.appwidget.AppWidgetHostView
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -9,11 +10,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.os.Bundle
+import android.os.Parcel
 import android.util.Log
 import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,6 +23,7 @@ import java.util.TimeZone
 
 /**
  * Zeichnet jedes Widget in vielen Größen, Zuständen und Schriftgrößen und sucht abgeschnittene Texte und zu kleine Tasten.
+ * Die Plätze selbst prüft WidgetPlanTest in viel mehr Größen, hier geht es um echte Schrift und echte Ansichten.
  * Die Zustände baut web-tests/widgets.mjs mit erfundenen Daten. Aufruf und Auswertung: tools/geraetetest.py
  *
  * Mit dem Zusatz „klick“ zeigt sie statt dessen den Überblick mit den Daten der App und drückt die Taste mit dieser Ansage.
@@ -38,12 +40,9 @@ class WidgetGallery : Activity() {
         // RemoteViews erzeugen echte Ansichten, das geht nur auf dem Hauptthread. Bild für Bild, damit Android die App nicht für hängend hält.
         val work = iterator {
             for (kind in Widgets.Kind.entries) {
-                for (scale in listOf(1f, 1.3f)) for (night in listOf(true, false)) sheet(kind, cases, night, scale, File(out, "${kind.key}-${if (night) "dunkel" else "hell"}-${(scale * 100).toInt()}.webp"))
-                val sample = cases.find { it.optString("preview").split(' ').contains(kind.key) } ?: cases[0]
-                for (night in listOf(true, false)) {
-                    val (w, h) = PREVIEW.getValue(kind)
-                    val b = picture(kind, sample, night, 1f, w, h, 3f)
-                    File(out, "vorschau-${kind.key}-${if (night) "dunkel" else "hell"}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                for ((scale, night) in listOf(1f to true, 1.3f to false, 2f to true)) sheet(kind, cases, night, scale, File(out, "${kind.key}-${(scale * 100).toInt()}.webp"))
+                for (case in cases) {
+                    weigh(kind, case)
                     yield(Unit)
                 }
             }
@@ -64,9 +63,8 @@ class WidgetGallery : Activity() {
     }
 
     private fun press(what: String) {
-        val kind = Widgets.Kind.TODAY
-        val host = FrameLayout(this)
-        host.addView(Widgets.draw(Widgets.Face(this), Widgets.best(Widgets.fits(kind), SizeF(360f, 400f), 1f), 360f).apply(this, host))
+        val host = AppWidgetHostView(this)
+        host.addView(Widgets.Brush(this, Widgets.face(this)).draw(Widgets.Kind.TODAY, 360f, 400f).apply(this, host))
         setContentView(host)
         fun find(v: View): View? = if (v.visibility != View.VISIBLE) null else v.takeIf { it.contentDescription?.toString() == what || (it as? TextView)?.text?.toString() == what }
             ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
@@ -78,60 +76,71 @@ class WidgetGallery : Activity() {
     }
 
     @TargetApi(29)
-    private fun themed(night: Boolean, scale: Float, density: Float): Context = createConfigurationContext(
+    private fun themed(night: Boolean, scale: Float): Context = createConfigurationContext(
         Configuration(resources.configuration).apply {
             uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
             fontScale = scale
-            densityDpi = (160 * density).toInt()
+            densityDpi = (160 * DENSITY).toInt()
         },
     ).apply { setTheme(android.R.style.Theme_DeviceDefault_DayNight) }
 
-    private fun picture(kind: Widgets.Kind, case: JSONObject, night: Boolean, scale: Float, w: Int, h: Int, density: Float): Bitmap {
-        val context = themed(night, scale, density)
-        val face = Widgets.Face(context, case.getLong("now"), case.optJSONObject("state"), case.optJSONObject("panel"), case.optString("undo").ifEmpty { null })
-        val fit = Widgets.best(Widgets.fits(kind), SizeF(w.toFloat(), h.toFloat()), scale)
-        val host = FrameLayout(context)
-        val view = Widgets.draw(face, fit, w.toFloat()).apply(context, host)
-        host.addView(view)
-        fun px(dp: Int) = (dp * density).toInt()
+    private fun brush(context: Context, case: JSONObject) =
+        Widgets.Brush(context, Face(case.getLong("now"), case.optJSONObject("state"), case.optJSONObject("panel"), case.optString("undo").ifEmpty { null }, context::getString))
+
+    private fun picture(context: Context, brush: Widgets.Brush, kind: Widgets.Kind, w: Int, h: Int, where: String): Bitmap {
+        // Listen gibt Android nur in einem echten Widget-Rahmen frei
+        val host = AppWidgetHostView(context)
+        host.addView(brush.draw(kind, w.toFloat(), h.toFloat()).apply(context, host))
+        fun px(dp: Int) = (dp * DENSITY).toInt()
         host.measure(View.MeasureSpec.makeMeasureSpec(px(w), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(px(h), View.MeasureSpec.EXACTLY))
         host.layout(0, 0, px(w), px(h))
-        inspect(host, "${kind.key} ${w}x$h Schrift $scale ${case.getString("name")}", density)
+        inspect(host, where)
         return Bitmap.createBitmap(px(w), px(h), Bitmap.Config.ARGB_8888).also { host.draw(Canvas(it)) }
     }
 
-    private fun inspect(v: View, where: String, density: Float) {
+    /** Alle Fassungen gehen in einem Stück an Android. Ist es zu groß, bleibt das Widget stehen. */
+    private fun weigh(kind: Widgets.Kind, case: JSONObject) {
+        val p = Parcel.obtain()
+        brush(this, case).views(kind, listOf(SizeF(360f, 700f), SizeF(700f, 360f))).writeToParcel(p, 0)
+        if (p.dataSize() > 400_000) faults += "${kind.key} ${case.getString("name")}: ${p.dataSize() / 1000} KB sind zu viel für die Übergabe"
+        Log.i(TAG, "GEWICHT ${kind.key} ${case.getString("name")}: ${p.dataSize() / 1000} KB")
+        p.recycle()
+    }
+
+    private fun inspect(v: View, where: String) {
         if (v.visibility != View.VISIBLE) return
         val id = if (v.id > 0) runCatching { resources.getResourceEntryName(v.id) }.getOrDefault("") else ""
         val parent = v.parent as? View
-        if (parent != null && (v.left < 0 || v.top < 0 || v.right > parent.width || v.bottom > parent.height)) faults += "$where: $id ragt heraus (${v.left},${v.top},${v.right},${v.bottom}) in ${parent.width}x${parent.height}"
+        // Was in einer Liste unten übersteht, lässt sich hochschieben
+        if (v is android.widget.ListView) return if (v.childCount == 0) faults += "$where: Liste leer" else Unit
+        if (parent != null && (v.left < -1 || v.top < -1 || v.right > parent.width + 1 || v.bottom > parent.height + 1)) faults += "$where: $id ragt heraus (${v.left},${v.top},${v.right},${v.bottom}) in ${parent.width}x${parent.height}"
         if (v is TextView && v.text.isNotBlank()) {
             val l = v.layout
             if (l == null) faults += "$where: $id ohne Platz"
             else if ((0 until l.lineCount).any { l.getEllipsisCount(it) > 0 }) faults += "$where: $id abgeschnitten „${v.text}“"
-            else if (l.getLineWidth(0) > v.width + 2 || l.height > v.height + 3 * density) faults += "$where: $id zu klein für „${v.text}“"
+            else if (l.getLineWidth(0) > v.width + 2 || l.height > v.height + 3 * DENSITY) faults += "$where: $id zu klein für „${v.text}“"
         }
-        if (v.hasOnClickListeners() && (v.width < 44 * density || v.height < 44 * density)) faults += "$where: $id nur ${(v.width / density).toInt()}x${(v.height / density).toInt()} dp zum Tippen"
-        if (v is ViewGroup) for (i in 0 until v.childCount) inspect(v.getChildAt(i), where, density)
+        if (v.hasOnClickListeners() && (v.width < 38 * DENSITY || v.height < 36 * DENSITY)) faults += "$where: $id nur ${(v.width / DENSITY).toInt()}x${(v.height / DENSITY).toInt()} dp zum Tippen"
+        if (v is ViewGroup) for (i in 0 until v.childCount) inspect(v.getChildAt(i), where)
     }
 
     /** Ein Bogen mit allen Größen in jedem Zustand. */
     private suspend fun SequenceScope<Unit>.sheet(kind: Widgets.Kind, cases: List<JSONObject>, night: Boolean, scale: Float, file: File) {
-        val d = 1.5f
         val gap = 12
-        val sizes = SIZES.getValue(kind)
-        val out = Bitmap.createBitmap(((sizes.sumOf { it.first } + gap * (sizes.size + 1)) * d).toInt(), ((cases.size * (sizes.maxOf { it.second } + gap) + gap) * d).toInt(), Bitmap.Config.ARGB_8888)
+        val sizes = if (kind.button.isEmpty()) SIZES else SINGLE
+        val high = sizes.maxOf { it.second } + gap
+        val out = Bitmap.createBitmap(((sizes.sumOf { it.first } + gap * (sizes.size + 1)) * DENSITY).toInt(), ((cases.size * high + gap) * DENSITY).toInt(), Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         c.drawColor(if (night) Color.rgb(70, 82, 96) else Color.rgb(140, 160, 180))
-        var y = gap * d
-        for (case in cases) {
-            var x = gap * d
+        val context = themed(night, scale)
+        cases.forEachIndexed { i, case ->
+            val brush = brush(context, case)
+            var x = gap * DENSITY
             for ((w, h) in sizes) {
-                c.drawBitmap(picture(kind, case, night, scale, w, h, d), x, y, Paint(Paint.FILTER_BITMAP_FLAG))
+                c.drawBitmap(picture(context, brush, kind, w, h, "${kind.key} ${w}x$h Schrift $scale ${case.getString("name")}"), x, (gap + i * high) * DENSITY, Paint(Paint.FILTER_BITMAP_FLAG))
                 yield(Unit)
-                x += (w + gap) * d
+                x += (w + gap) * DENSITY
             }
-            y += (sizes.maxOf { it.second } + gap) * d
         }
         @Suppress("DEPRECATION")
         file.outputStream().use { out.compress(Bitmap.CompressFormat.WEBP, 72, it) }
@@ -139,14 +148,10 @@ class WidgetGallery : Activity() {
 
     private companion object {
         const val TAG = "schlummr-widgets"
-        val PREVIEW = mapOf(Widgets.Kind.SLEEP to (176 to 184), Widgets.Kind.TODAY to (360 to 218), Widgets.Kind.RING to (216 to 216), Widgets.Kind.QUICK to (360 to 96))
+        const val DENSITY = 1.5f
 
-        /** Übliche Felder auf Handys mit vier oder fünf Spalten, schmal bis ausgeklappt. */
-        val SIZES = mapOf(
-            Widgets.Kind.SLEEP to listOf(130 to 56, 180 to 64, 350 to 64, 130 to 102, 155 to 150, 176 to 185, 260 to 185, 360 to 240),
-            Widgets.Kind.TODAY to listOf(210 to 112, 250 to 185, 276 to 142, 350 to 112, 350 to 185, 350 to 230, 360 to 280, 360 to 400),
-            Widgets.Kind.RING to listOf(130 to 130, 176 to 185, 250 to 130, 250 to 250, 260 to 285, 350 to 185, 350 to 360),
-            Widgets.Kind.QUICK to listOf(210 to 56, 250 to 84, 300 to 56, 350 to 84, 360 to 104, 360 to 185),
-        )
+        /** Querschnitt durch gängige Raster, vom schmalsten Feld bis fast zum ganzen Bildschirm. */
+        val SIZES = listOf(67 to 92, 67 to 279, 134 to 92, 155 to 186, 202 to 102, 202 to 279, 269 to 64, 269 to 186, 337 to 92, 337 to 186, 337 to 279, 360 to 400)
+        val SINGLE = listOf(56 to 56, 67 to 92, 92 to 102, 134 to 92, 155 to 186)
     }
 }

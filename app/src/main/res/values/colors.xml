@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="background">#F0ECF4</color>
-    <color name="surface">#FDFCFE</color>
     <color name="ink">#2A2133</color>
     <color name="muted">#655873</color>
     <color name="sleep">#6B55AE</color>
@@ -22,4 +21,6 @@
     <color name="card_bottom">#F0ECF4</color>
     <color name="card_top_pflaume">#FFFCFD</color>
     <color name="card_bottom_pflaume">#F8ECF2</color>
+    <color name="soft">#C9BEE4</color>
+    <color name="soft_pflaume">#DDB9DF</color>
 </resources>

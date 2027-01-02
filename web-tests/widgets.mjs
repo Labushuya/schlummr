@@ -24,7 +24,11 @@ const list = [
   scene('schläft', '2026-12-30T13:38:24', 'asleep', undefined, { preview: 'sleep ring' }),
   scene('wach', '2026-12-30T15:20:05', 'awake', (s, now) => s.add('kind-1', 'diaper', now - 20 * MIN, now - 20 * MIN, { wet: true, dirty: false }), { preview: 'today quick' }),
   scene('jetzt müde', '2026-12-30T16:12:00', 'awake', undefined, { undo: 'wet' }),
-  scene('Nacht', '2026-12-31T01:48:30', 'night', (s, now) => { s.startSleep('kind-1', now - 5 * 60 * MIN - 4 * MIN); s.set({ currentChild: 'kind-1' }); }, { panel: { mode: 'bottle', ml: 120 } }),
+  scene('Nacht', '2026-12-31T01:48:30', 'night', (s, now) => {
+    const from = now - 5 * 60 * MIN - 4 * MIN;
+    for (const e of [...s.records.values()]) if (e.type === 'sleep' && e.end > from) s.remove(e.id);
+    s.startSleep('kind-1', from);
+  }, { panel: { mode: 'bottle', ml: 120 } }),
   scene('länger wach, Geschwister', '2026-12-30T17:02:00', 'awake', (s, now) => {
     s.saveChild({ ...s.child, palette: 'pflaume' });
     const big = s.saveChild({ name: 'Maximilian', birth: '2024-07-10' });

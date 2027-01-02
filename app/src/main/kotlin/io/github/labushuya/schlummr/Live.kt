@@ -247,6 +247,10 @@ object Live {
                 val key = if (type != "diaper") type else if (rec.getJSONObject("data").optBoolean("dirty")) "dirty" else "wet"
                 widget.put("times", (widget.optJSONObject("times") ?: JSONObject()).put(key, clock(start)))
                 widget.put("marks", (widget.optJSONArray("marks") ?: JSONArray()).put(JSONArray().put(start).put(key)))
+                val name = context.getString(when (key) { "bottle" -> R.string.w_bottle; "solid" -> R.string.w_solid; "wet" -> R.string.w_wet; else -> R.string.w_dirty })
+                val rows = JSONArray().put(JSONObject().put("tone", key).put("text", if (type == "diaper") "Windel ${name.lowercase(Locale.GERMANY)}" else name).put("short", name).put("when", clock(start)))
+                widget.put("recent", widget.optJSONArray("recent")?.objects().orEmpty().fold(rows) { all, r -> all.put(r) })
+                ago(widget, if (type == "diaper") listOf("wet", "dirty", "both") else listOf("breast", "bottle", "solid"), key, start)
             }
         }
         live.put("timers", timers)
@@ -262,6 +266,15 @@ object Live {
     private fun timer(kind: String, rec: JSONObject, title: String, text: String, base: Long): JSONObject = JSONObject()
         .put("kind", kind).put("id", rec.getString("id")).put("child", rec.getString("child")).put("title", title).put("text", text).put("base", base).put("running", true)
 
+    /** „Zuletzt“: Die Uhr beginnt neu. @param tones so heißt der bisherige Eintrag */
+    private fun ago(widget: JSONObject, tones: List<String>, tone: String, at: Long) {
+        val all = widget.optJSONObject("ago") ?: return
+        for (key in listOf("few", "more")) {
+            val item = all.optJSONArray(key)?.objects()?.find { it.optString("tone") in (if (key == "few") tones else listOf(tone)) } ?: continue
+            item.put("tone", tone).put("at", at).put("day", "").put("text", clock(at))
+        }
+    }
+
     /** Schläft oder wach seit `since`, vorerst ohne Prognose. */
     private fun state(context: Context, widget: JSONObject, since: Long, asleep: Boolean) {
         val who = widget.optString("who")
@@ -271,6 +284,10 @@ object Live {
         }
         val step = JSONObject().put("at", 0).put("title", title).put("top", context.getString(if (asleep) R.string.w_top_sleeps else R.string.w_top_awake))
         val slept = widget.optJSONArray("slept") ?: JSONArray()
+        widget.optJSONObject("ago")?.let { all ->
+            for (key in listOf("few", "more")) all.optJSONArray(key)?.objects()?.find { it.optString("tone") in listOf("sleep", "wake") }
+                ?.put("tone", if (asleep) "sleep" else "wake")?.put("at", since)?.put("text", context.getString(R.string.since, clock(since)))?.put("label", context.getString(if (asleep) R.string.w_sleeping else R.string.w_wake))
+        }
         if (asleep) slept.put(JSONArray().put(since).put(0).put(0)) else slept.optJSONArray(slept.length() - 1)?.put(1, since)
         widget.put("asleep", asleep).put("since", since).put("steps", JSONArray().put(step)).put("slept", slept).put("plan", JSONArray()).put("window", JSONObject.NULL)
     }

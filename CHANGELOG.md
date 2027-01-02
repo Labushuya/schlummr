@@ -2,6 +2,15 @@
 
 Versionen nach [SemVer](https://semver.org/lang/de/). Der Abschnitt einer Version erscheint auch in der App, sobald sie als Update bereitliegt.
 
+## 0.8.0
+
+- Drei neue Widgets: „Zuletzt“ zeigt, wie lange alles her ist, „Tagesverlauf“ alle Einträge zum Blättern, „Woche“ den Schlaf je Tag
+- Für jede Taste gibt es ein eigenes kleines Widget: Schlaf, Stillen, Flasche, Brei, Klein und Groß
+- Jedes Widget passt sich jetzt an jede Größe an, egal wie viele Felder du wählst
+- Größer gezogen kommt erst mehr Inhalt dazu, zum Beispiel letzte Einträge oder die Woche, dann wird alles größer
+- Kleiner gezogen rücken Abstände und Schrift zusammen, bevor etwas wegfällt. Tasten überlappen nicht mehr
+- Was ihr schon hingelegt habt, bleibt liegen und in der gewohnten Größe auch so aufgebaut
+
 ## 0.7.0
 
 - Vier Widgets für den Startbildschirm: Schlaf, Überblick, Tageskreis und Eintragen. Auswahl unter Einstellungen, Widgets

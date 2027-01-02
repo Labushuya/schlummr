@@ -1,5 +1,6 @@
 package io.github.labushuya.schlummr
 
+import android.annotation.TargetApi
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -7,16 +8,17 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.SizeF
-import android.util.TypedValue
+import android.util.TypedValue.COMPLEX_UNIT_DIP
 import android.view.View
 import android.widget.RemoteViews
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.Locale
+import org.json.JSONObject
 
 /** Gemeinsamer Teil aller Widgets für den Startbildschirm. */
 abstract class Board : AppWidgetProvider() {
@@ -25,65 +27,60 @@ abstract class Board : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = Widgets.update(context)
 }
 
-/** Überblick. Der Name stammt aus 0.4.0 und bleibt, sonst verschwinden bereits hingelegte Widgets. */
+/** Überblick. Der Name stammt aus 0.4.0. Auch alle anderen bleiben, sonst verschwinden bereits hingelegte Widgets. */
 class TodayWidget : Board()
-
-/** Nur der Schlaf: seit wann und wie lange vermutlich noch. */
 class SleepWidget : Board()
-
-/** Der Tageskreis aus der App. */
 class RingWidget : Board()
-
-/** Nur Tasten. */
 class QuickWidget : Board()
+class AgoWidget : Board()
+class LogWidget : Board()
+class WeekWidget : Board()
 
-/** Eine Fassung ab dieser Größe in dp. `level` sagt, wie viel hineinpasst. */
-class Fit(val w: Int, val h: Int, val layout: Int, val level: Int, val cells: Int = 5)
+/** Je Taste ein eigenes Widget, ab einem Feld. */
+class SleepButton : Board()
+class BreastButton : Board()
+class BottleButton : Board()
+class SolidButton : Board()
+class WetButton : Board()
+class DirtyButton : Board()
 
 /**
- * Zeichnet die Widgets. Inhalt und Prognose stehen fertig in live.widget (js/widget.js). Jedes Widget liegt in mehreren Fassungen bereit,
- * Android zeigt die größte, die in den Platz passt. Beim Ziehen am Rand kommt also Inhalt hinzu, statt dass alles breiter wird.
+ * Bringt die Widgets auf den Startbildschirm. Inhalt und Prognose stehen fertig in live.widget (js/widget.js), die Anordnung
+ * berechnet WidgetPlan für die Größe, die der Startbildschirm meldet. Hier werden daraus Ansichten.
  */
 object Widgets {
-    enum class Kind(val key: String, val provider: Class<out Board>) {
+    enum class Kind(val key: String, val provider: Class<out Board>, val button: String = "") {
         SLEEP("sleep", SleepWidget::class.java),
         TODAY("today", TodayWidget::class.java),
         RING("ring", RingWidget::class.java),
         QUICK("quick", QuickWidget::class.java),
+        AGO("ago", AgoWidget::class.java),
+        LOG("log", LogWidget::class.java),
+        WEEK("week", WeekWidget::class.java),
+        ONE_SLEEP("one-sleep", SleepButton::class.java, "sleep"),
+        ONE_BREAST("one-breast", BreastButton::class.java, "breast"),
+        ONE_BOTTLE("one-bottle", BottleButton::class.java, "bottle"),
+        ONE_SOLID("one-solid", SolidButton::class.java, "solid"),
+        ONE_WET("one-wet", WetButton::class.java, "wet"),
+        ONE_DIRTY("one-dirty", DirtyButton::class.java, "dirty"),
     }
 
     /** So oft rücken Zeiger und Balken weiter, solange das Display an ist. */
     private const val STEP = 10 * 60_000L
 
+    /**
+     * Meldet ein Startbildschirm keine Größe oder eine falsche, nimmt Android hiervon die größte, die passt.
+     * Bei bekannter Größe reichen die ersten sechs, denn alle Fassungen zusammen dürfen nicht zu groß für die Übergabe an Android werden.
+     */
+    private val SPARE = listOf(
+        56 to 56, 120 to 56, 250 to 56, 120 to 160, 190 to 170, 260 to 170,
+        56 to 150, 120 to 250, 190 to 260, 260 to 260, 330 to 170, 330 to 260, 330 to 360, 190 to 360,
+    )
+
     fun kind(key: String): Kind? = Kind.entries.find { it.key == key }
 
-    fun fits(kind: Kind): List<Fit> = when (kind) {
-        Kind.SLEEP -> listOf(
-            Fit(110, 40, R.layout.w_sleep_row, 0),
-            Fit(178, 52, R.layout.w_sleep_row, 1),
-            Fit(300, 52, R.layout.w_sleep_row, 2),
-            Fit(110, 96, R.layout.w_sleep_card, 0),
-            Fit(110, 132, R.layout.w_sleep_card, 1),
-            Fit(110, 176, R.layout.w_sleep_card, 2),
-            Fit(212, 122, R.layout.w_sleep_wide, 0),
-        )
-        Kind.TODAY -> listOf(210 to 4, 276 to 5).flatMap { (w, cells) ->
-            listOf(108, 136, 178, 214, 262, 330, 396).mapIndexed { level, h -> Fit(w, h, R.layout.w_today, level, cells) }
-        }
-        Kind.RING -> listOf(
-            Fit(110, 110, R.layout.w_ring, 0),
-            Fit(150, 150, R.layout.w_ring, 1),
-            Fit(200, 200, R.layout.w_ring, 2),
-            Fit(270, 270, R.layout.w_ring, 3),
-            Fit(206, 262, R.layout.w_ring, 4, 4),
-            Fit(276, 344, R.layout.w_ring, 5),
-            Fit(240, 110, R.layout.w_ring_wide, 0),
-            Fit(290, 150, R.layout.w_ring_wide, 1),
-        )
-        Kind.QUICK -> listOf(210 to 4, 276 to 5).flatMap { (w, cells) ->
-            listOf(48, 76, 92, 134).mapIndexed { level, h -> Fit(w, h, R.layout.w_quick, level, cells) }
-        }
-    }
+    fun face(context: Context, now: Long = System.currentTimeMillis()) =
+        Face(now, Live.current(context).optJSONObject("widget"), WidgetTaps.panel(context, now), WidgetTaps.undoable(context, now), context::getString)
 
     /** Alle hingelegten Widgets neu zeichnen. */
     @Synchronized
@@ -91,42 +88,20 @@ object Widgets {
         val manager = AppWidgetManager.getInstance(context) ?: return
         val placed = Kind.entries.associateWith { manager.getAppWidgetIds(ComponentName(context, it.provider)) }.filterValues { it.isNotEmpty() }
         if (placed.isEmpty()) return schedule(context, 0)
-        val face = Face(context)
-        for ((kind, ids) in placed) for (id in ids) manager.updateAppWidget(id, views(face, kind, sizes(manager.getAppWidgetOptions(id))))
-        schedule(context, face.next)
+        val brush = Brush(context, face(context))
+        for ((kind, ids) in placed) for (id in ids) manager.updateAppWidget(id, brush.views(kind, sizes(manager.getAppWidgetOptions(id))))
+        // Nächster Moment, ab dem etwas anderes dasteht
+        schedule(context, (brush.face.steps.map { it.optLong("at") } + WidgetTaps.expiry(context) + (brush.face.now + STEP)).filter { it > brush.face.now }.min())
     }
 
     /** Vorschau mit den eigenen Daten im Dialog „Zum Startbildschirm hinzufügen“. */
-    fun preview(context: Context, kind: Kind): RemoteViews = views(Face(context), kind, emptyList())
+    fun preview(context: Context, kind: Kind): RemoteViews = Brush(context, face(context)).views(kind, emptyList())
 
-    /** Ab welcher Größe diese Fassung passt. Mit größerer Schrift braucht sie mehr Platz, die runden Tasten wachsen dabei nicht mit. */
-    fun need(fit: Fit, fontScale: Float): SizeF {
-        val more = fontScale.coerceIn(1f, 2f) - 1
-        return SizeF(fit.w * (1 + 0.7f * more), fit.h * (1 + 0.6f * more))
-    }
-
-    /** @param sizes Größen, die der Startbildschirm meldet: erst hochkant, dann quer. Leer, wenn er keine nennt */
-    fun views(face: Face, kind: Kind, sizes: List<SizeF>): RemoteViews {
-        val font = face.context.resources.configuration.fontScale
-        val fits = fits(kind)
-        if (Build.VERSION.SDK_INT >= 31) {
-            return RemoteViews(fits.associate { f -> need(f, font) to draw(face, f, sizes.filter { best(fits, it, font) === f }.maxOfOrNull { it.width } ?: need(f, font).width) })
-        }
-        val upright = sizes.firstOrNull() ?: need(fits[fits.size / 2], font)
-        val across = sizes.lastOrNull() ?: upright
-        return RemoteViews(draw(face, best(fits, across, font), across.width), draw(face, best(fits, upright, font), upright.width))
-    }
-
-    /** Dieselbe Wahl, die Android ab Version 12 selbst trifft. */
-    fun best(fits: List<Fit>, at: SizeF, fontScale: Float): Fit {
-        val inside = fits.map { it to need(it, fontScale) }.filter { (_, n) -> n.width <= at.width + 1 && n.height <= at.height + 1 }
-        return inside.minByOrNull { (_, n) -> (at.width - n.width) * (at.width - n.width) + (at.height - n.height) * (at.height - n.height) }?.first ?: fits.minBy { it.w * it.h }
-    }
-
+    /** @return Größen in dp, die der Startbildschirm meldet: erst hochkant, dann quer. Leer, wenn er keine nennt */
     private fun sizes(options: Bundle): List<SizeF> {
         if (Build.VERSION.SDK_INT >= 31) {
             @Suppress("DEPRECATION")
-            options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)?.takeIf { it.isNotEmpty() }?.let { return it }
+            options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)?.filter { it.width > 0 && it.height > 0 }?.takeIf { it.isNotEmpty() }?.let { return it }
         }
         fun dp(key: String) = options.getInt(key, 0).toFloat()
         val upright = SizeF(dp(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), dp(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT))
@@ -143,336 +118,217 @@ object Widgets {
         if (soon && (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())) am.setExact(AlarmManager.RTC, at, pi) else am.set(AlarmManager.RTC, at, pi)
     }
 
-    fun tap(context: Context, command: String): PendingIntent = PendingIntent.getBroadcast(
+    private fun tap(context: Context, command: String): PendingIntent = PendingIntent.getBroadcast(
         context, command.hashCode(), Intent(context, ActionReceiver::class.java).setAction(ActionReceiver.WIDGET + command),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    // ---- Zeichnen
+    /** Macht aus den Plätzen von WidgetPlan Ansichten. Bilder teilen sich alle Größen und Widgets eines Durchgangs. */
+    class Brush(private val context: Context, val face: Face) {
+        private val day by lazy { WidgetArt(context, false, face.plum) }
+        private val dusk by lazy { WidgetArt(context, true, face.plum) }
+        private val density = context.resources.displayMetrics.density
+        private val plain = Paint().apply { typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
+        private val medium = Paint().apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
+        private val open = Live.open(context, null)
 
-    /** @param width tatsächliche Breite in dp, soweit bekannt */
-    fun draw(face: Face, fit: Fit, width: Float): RemoteViews {
-        val v = RemoteViews(face.context.packageName, fit.layout)
-        v.setInt(R.id.w_root, "setBackgroundResource", if (face.plum) R.drawable.w_card_pflaume else R.drawable.w_card)
-        v.setOnClickPendingIntent(R.id.w_root, Live.open(face.context, null))
-        v.setContentDescription(R.id.w_root, listOf(face.title, face.line).filter { it.isNotEmpty() }.joinToString(", "))
-        when (fit.layout) {
-            R.layout.w_sleep_row -> {
-                v.setTextViewText(R.id.w_big, face.title)
-                line(v, face, if (fit.level == 2) face.line else face.short)
-                clock(v, face, fit.level == 2)
-                if (fit.level == 0) v.setViewVisibility(R.id.w_c1, View.GONE) else button(v, face, 1, face.sleepKey)
+        /** Breite in dp. Gemessen wird groß, damit Rundungen nicht stören. */
+        private fun measure(text: String, size: Float, bold: Boolean): Float {
+            val p = if (bold) medium else plain
+            p.textSize = 100f
+            return p.measureText(text) * size / 100f
+        }
+
+        fun plan(kind: Kind, w: Float, h: Float): List<Spot> =
+            WidgetPlan(face, w, h, context.resources.configuration.fontScale, Build.VERSION.SDK_INT >= 31, ::measure).of(kind)
+
+        fun views(kind: Kind, sizes: List<SizeF>): RemoteViews {
+            if (Build.VERSION.SDK_INT >= 31) {
+                val known = sizes.distinct().take(4)
+                val spare = SPARE.take(if (known.isEmpty()) SPARE.size else 6).map { (w, h) -> SizeF(w.toFloat(), h.toFloat()) }
+                return RemoteViews((known + spare).distinct().associateWith { draw(kind, it.width, it.height) })
             }
-            R.layout.w_sleep_card -> {
-                // Groß, was ist, darunter der Rest: „Schläft“ und „seit 18:42“, „Trinkt“ und „links“
-                val cut = face.title.indexOf(if (SINCE in face.title) SINCE else " ").takeIf { it > 0 } ?: face.title.length
-                v.setTextViewText(R.id.w_word, face.title.take(cut).trimEnd(',', ':'))
-                show(v, R.id.w_since, face.title.drop(cut).trim())
-                clock(v, face, fit.level > 0)
-                progress(v, face, fit.level == 2)
-                forecast(v, face, fit.level == 2)
-                line(v, face, if (fit.level == 2) "" else face.short)
-                button(v, face, 1, face.sleepKey)
+            val upright = sizes.firstOrNull() ?: SizeF(190f, 170f)
+            val across = sizes.lastOrNull() ?: upright
+            return RemoteViews(draw(kind, across.width, across.height), draw(kind, upright.width, upright.height))
+        }
+
+        /** Ein Widget in genau dieser Größe in dp. */
+        fun draw(kind: Kind, w: Float, h: Float): RemoteViews {
+            val v = RemoteViews(context.packageName, R.layout.w_stage)
+            v.setInt(R.id.w_root, "setBackgroundResource", if (face.plum) R.drawable.w_card_pflaume else R.drawable.w_card)
+            v.setOnClickPendingIntent(R.id.w_root, open)
+            v.setContentDescription(R.id.w_root, listOf(face.title, face.lines.first()).filter { it.isNotEmpty() }.joinToString(", "))
+            if (Build.VERSION.SDK_INT >= 31) {
+                // Etwas größer als geplant: Dann steht alles mittig
+                v.setViewLayoutWidth(R.id.w_stage, w, COMPLEX_UNIT_DIP)
+                v.setViewLayoutHeight(R.id.w_stage, h, COMPLEX_UNIT_DIP)
             }
-            R.layout.w_sleep_wide -> {
-                v.setTextViewText(R.id.w_title, face.title)
-                clock(v, face, true)
-                // Hält den Platz, sonst rutscht die Taste nach links
-                if (face.base <= 0) v.setViewVisibility(R.id.w_clock, View.INVISIBLE)
-                progress(v, face, true)
-                forecast(v, face, true)
-                button(v, face, 1, face.sleepKey)
+            v.removeAllViews(R.id.w_stage)
+            plan(kind, w, h).forEachIndexed { i, spot ->
+                val child = element(spot, w, h)
+                // Mit fester Nummer verwendet Android die Ansicht weiter. Der Tagesverlauf bleibt so an seiner Stelle stehen.
+                if (Build.VERSION.SDK_INT >= 31) v.addStableView(R.id.w_stage, child, i) else v.addView(R.id.w_stage, child)
             }
-            R.layout.w_today -> today(v, face, fit, width)
-            R.layout.w_ring, R.layout.w_ring_wide -> ring(v, face, fit)
-            R.layout.w_quick -> {
-                show(v, R.id.w_big, if (fit.level == 3) face.title else "")
-                line(v, face, if (fit.level == 3) face.line else "")
-                actions(v, face, fit.cells, fit.level > 0, fit.level > 1)
+            return v
+        }
+
+        private fun element(s: Spot, w: Float, h: Float): RemoteViews {
+            val v = when (val p = s.part) {
+                is Part.Text -> RemoteViews(context.packageName, textLayout(p)).apply {
+                    setTextViewText(R.id.e, p.text)
+                    // Ab Android 12 folgt die Farbe dem Nachtmodus von selbst
+                    if (p.ink == Ink.SOFT || p.ink == Ink.HOT) {
+                        val color = if (p.ink == Ink.HOT) R.color.window else R.color.muted
+                        if (Build.VERSION.SDK_INT >= 31) setColor(R.id.e, "setTextColor", color) else setTextColor(R.id.e, context.getColor(color))
+                    }
+                }
+                is Part.Clock -> RemoteViews(context.packageName, when (p.align) { Align.START -> R.layout.w_e_clock_start; Align.CENTER -> R.layout.w_e_clock_center; else -> R.layout.w_e_clock_end }).apply {
+                    setChronometer(R.id.e, SystemClock.elapsedRealtime() - (face.now - p.base), null, p.ticking)
+                }
+                is Part.Since -> RemoteViews(context.packageName, if (p.align == Align.START) R.layout.w_e_since_start else if (p.align == Align.CENTER) R.layout.w_e_since_center else R.layout.w_e_since_end).apply {
+                    setString(R.id.e, "setTimeZone", zone(p.at))
+                }
+                is Part.Button -> RemoteViews(context.packageName, R.layout.w_e_button).apply {
+                    image(this, R.id.e_dot, dot(p.key), glyph(p.key), p.dot.w * 0.22f)
+                    place(this, R.id.e_dot, R.id.e, Box(p.dot.x - s.box.x, p.dot.y - s.box.y, p.dot.w, p.dot.h), s.box.w, s.box.h)
+                    setContentDescription(R.id.e, context.getString(say(p.key)))
+                    setOnClickPendingIntent(R.id.e, if (face.ready) tap(context, p.command) else open)
+                }
+                is Part.Pill -> RemoteViews(context.packageName, R.layout.w_e_pill).apply {
+                    setTextViewText(R.id.e, p.text)
+                    setInt(R.id.e, "setBackgroundResource", when (p.usual) { "breast" -> R.drawable.w_pill_breast; "solid" -> R.drawable.w_pill_solid; else -> R.drawable.w_pill })
+                    setOnClickPendingIntent(R.id.e, tap(context, p.command))
+                }
+                is Part.Dot -> RemoteViews(context.packageName, R.layout.w_e_image).apply { image(this, R.id.e, dot(p.key), glyph(p.key), s.box.w * 0.2f) }
+                is Part.Icon -> RemoteViews(context.packageName, R.layout.w_e_image).apply { image(this, R.id.e, 0, tag(p.key), 0f) }
+                is Part.Fill -> RemoteViews(context.packageName, R.layout.w_e_image).apply { image(this, R.id.e, fill(p.key), android.R.color.transparent, 0f) }
+                is Part.Ring -> art { it.ring(face, p.hours) }
+                is Part.Bar -> art { it.bar(face, s.box.w, s.box.h) }
+                is Part.Log -> RemoteViews(context.packageName, R.layout.w_e_list).apply { if (Build.VERSION.SDK_INT >= 31) fill(this, p) }
+            }
+            place(v, R.id.e, R.id.e_box, s.box, w, h)
+            return v
+        }
+
+        private fun textLayout(p: Part.Text) = if (p.ink == Ink.STRONG) {
+            when (p.align) { Align.START -> R.layout.w_e_strong_start; Align.CENTER -> R.layout.w_e_strong_center; else -> R.layout.w_e_strong_end }
+        } else if (p.ink == Ink.PLAIN) {
+            R.layout.w_e_plain_start
+        } else {
+            when (p.align) { Align.START -> R.layout.w_e_soft_start; Align.CENTER -> R.layout.w_e_soft_center; else -> R.layout.w_e_soft_end }
+        }
+
+        /** Beide Bilder liegen übereinander, sichtbar ist eines davon, siehe values-night. So passt das Widget auch sofort, wenn das Handy umschaltet. */
+        private fun art(paint: (WidgetArt) -> android.graphics.Bitmap) = RemoteViews(context.packageName, R.layout.w_e_art).apply {
+            setImageViewBitmap(R.id.e_day, paint(day))
+            setImageViewBitmap(R.id.e_night, paint(dusk))
+        }
+
+        private fun image(v: RemoteViews, id: Int, back: Int, front: Int, inset: Float) {
+            v.setInt(id, "setBackgroundResource", back)
+            v.setImageViewResource(id, front)
+            (inset * density).toInt().let { v.setViewPadding(id, it, it, it, it) }
+        }
+
+        /** Feste Plätze kennt Android erst ab Version 12. Davor macht der Rand des umgebenden Rahmens dasselbe. */
+        private fun place(v: RemoteViews, id: Int, frame: Int, b: Box, w: Float, h: Float) {
+            if (Build.VERSION.SDK_INT >= 31) {
+                v.setViewLayoutMargin(id, RemoteViews.MARGIN_START, b.x, COMPLEX_UNIT_DIP)
+                v.setViewLayoutMargin(id, RemoteViews.MARGIN_TOP, b.y, COMPLEX_UNIT_DIP)
+                v.setViewLayoutWidth(id, b.w, COMPLEX_UNIT_DIP)
+                v.setViewLayoutHeight(id, b.h, COMPLEX_UNIT_DIP)
+            } else {
+                fun px(dp: Float) = (dp * density).toInt().coerceAtLeast(0)
+                v.setViewPadding(frame, px(b.x), px(b.y), px(w - b.right), px(h - b.bottom))
             }
         }
-        return v
-    }
 
-    private fun today(v: RemoteViews, face: Face, fit: Fit, width: Float) {
-        val full = fit.level > 0
-        v.setViewVisibility(R.id.w_head, if (full) View.VISIBLE else View.GONE)
-        show(v, R.id.w_big, if (full) "" else face.title)
-        line(v, face, if (full) "" else face.line)
-        v.setTextViewText(R.id.w_title, face.title)
-        clock(v, face, true)
-        forecast(v, face, true, fit.cells < 5)
-        val bar = fit.level > 1 && face.ready
-        v.setViewVisibility(R.id.w_bar, if (bar) View.VISIBLE else View.GONE)
-        if (bar) {
-            v.setImageViewBitmap(R.id.w_bar_day, face.day.bar(face, width - 28))
-            v.setImageViewBitmap(R.id.w_bar_night, face.dusk.bar(face, width - 28))
+        @TargetApi(31)
+        private fun fill(v: RemoteViews, log: Part.Log) {
+            val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(2)
+            log.rows.forEachIndexed { i, r -> items.addItem(r.toString().hashCode().toLong() * 64 + i, row(r, log.short, log.tight)) }
+            v.setRemoteAdapter(R.id.e, items.build())
+            v.setPendingIntentTemplate(R.id.e, open)
         }
-        // Letzte Mahlzeit und Windeln
-        val facts = if (fit.level > 2) face.list("facts") else emptyList()
-        v.setViewVisibility(R.id.w_facts, if (facts.isEmpty()) View.GONE else View.VISIBLE)
-        FACTS.forEachIndexed { i, (cell, icon, text) ->
-            val f = facts.getOrNull(i)
-            v.setViewVisibility(cell, if (f == null) View.INVISIBLE else View.VISIBLE)
-            if (f == null) return@forEachIndexed
-            v.setImageViewResource(icon, tag(f.optString("tone")))
-            v.setTextViewText(text, f.optString("text").let { if (fit.cells < 5) it.substringAfterLast(", ") else it })
+
+        fun row(r: JSONObject, short: Boolean, tight: Boolean): RemoteViews {
+            val head = r.optString("head")
+            if (head.isNotEmpty()) return RemoteViews(context.packageName, R.layout.w_log_head).apply { setTextViewText(R.id.e, head) }
+            return RemoteViews(context.packageName, if (tight) R.layout.w_log_row_tight else R.layout.w_log_row).apply {
+                image(this, R.id.e_dot, dot(r.optString("tone")), glyph(r.optString("tone")), 5f)
+                setTextViewText(R.id.e, r.optString(if (short) "short" else "text"))
+                setTextViewText(R.id.e_when, r.optString("when").let { if (short) it.removePrefix("bis ") else it })
+                setOnClickFillInIntent(R.id.e_box, Intent())
+            }
         }
-        show(v, R.id.w_note, if (fit.level > 3) face.others.ifEmpty { face.text("sum") } else "")
-        actions(v, face, fit.cells, fit.level > 2, fit.level > 2 && facts.isEmpty())
-        val rows = if (fit.level < 4) emptyList() else face.list("recent").take(2 * fit.level - 7)
-        v.setViewVisibility(R.id.w_list, if (rows.isEmpty()) View.GONE else View.VISIBLE)
-        ROWS.forEachIndexed { i, row ->
-            val r = rows.getOrNull(i)
-            v.setViewVisibility(row[0], if (r == null) View.GONE else View.VISIBLE)
-            if (r == null) return@forEachIndexed
-            val tone = r.optString("tone").let { if (it == "both") "dirty" else it }
-            v.setInt(row[1], "setBackgroundResource", dot(tone, face.plum))
-            v.setImageViewResource(row[1], glyph(tone))
-            v.setTextViewText(row[2], r.optString("text"))
-            v.setTextViewText(row[3], r.optString("when"))
+
+        /**
+         * Eine Uhr in der Zeitzone, in der es zum Zeitpunkt `at` Mitternacht war, zeigt die Zeit seitdem. Android stellt sie jede Minute
+         * selbst weiter, ohne dass schlummr läuft. Gilt für weniger als einen Tag.
+         */
+        private fun zone(at: Long): String = ((1440 - at / 60_000 % 1440) % 1440).let { "GMT+%02d:%02d".format(Locale.ROOT, it / 60, it % 60) }
+
+        private fun fill(key: String) = when (key) {
+            "sleep" -> if (face.plum) R.drawable.w_fill_sleep_pflaume else R.drawable.w_fill_sleep
+            "breast" -> R.drawable.w_fill_breast
+            "bottle" -> R.drawable.w_fill_bottle
+            "solid" -> R.drawable.w_fill_solid
+            "wet" -> R.drawable.w_fill_wet
+            "soft" -> if (face.plum) R.drawable.w_fill_soft_pflaume else R.drawable.w_fill_soft
+            else -> R.drawable.w_fill_track
         }
-    }
 
-    private fun ring(v: RemoteViews, face: Face, fit: Fit) {
-        val wide = fit.layout == R.layout.w_ring_wide
-        // Größe der Schrift in der Mitte: Uhr, darüber, darunter
-        val (big, small) = when {
-            wide -> if (fit.level == 0) 14f to 0f else 21f to 11f
-            fit.level == 0 -> 15f to 0f
-            fit.level == 1 -> 21f to 11f
-            fit.level == 2 || fit.level == 4 -> 30f to 13f
-            else -> 38f to 15f
+        private fun glyph(key: String) = when (key) {
+            "sleep" -> R.drawable.w_sleep
+            "wake" -> R.drawable.w_wake
+            "breast" -> R.drawable.w_breast
+            "bottle" -> R.drawable.w_bottle
+            "solid" -> R.drawable.w_solid
+            "wet" -> R.drawable.w_wet
+            "dirty" -> R.drawable.w_dirty
+            "swap" -> R.drawable.w_swap
+            "done", "save" -> R.drawable.w_check
+            "close" -> R.drawable.w_close
+            "less" -> R.drawable.w_minus
+            "more" -> R.drawable.w_plus
+            "both" -> R.drawable.w_dirty
+            else -> R.drawable.w_undo
         }
-        // Beide Bilder liegen übereinander, sichtbar ist eines davon, siehe values-night. So passt das Widget auch sofort, wenn das Handy umschaltet.
-        v.setImageViewBitmap(R.id.w_art_day, face.day.ring(face, big >= 30f))
-        v.setImageViewBitmap(R.id.w_art_night, face.dusk.ring(face, big >= 30f))
-        clock(v, face, true)
-        for (id in listOf(R.id.w_top, R.id.w_sub)) v.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, if (small > 0) small else 10f)
-        v.setTextViewTextSize(R.id.w_clock, TypedValue.COMPLEX_UNIT_DIP, big)
-        show(v, R.id.w_top, if (small > 0 || face.since <= 0) face.top else "")
-        show(v, R.id.w_sub, if (small > 0 && !wide && face.value.isNotEmpty()) face.short else "")
-        tint(v, R.id.w_sub, face)
-        if (!wide) return actions(v, face, if (fit.level > 3) fit.cells else 0, true, false)
-        v.setTextViewText(R.id.w_big, face.title)
-        forecast(v, face, true)
-        if (face.value.isEmpty()) v.setViewVisibility(R.id.w_value, View.INVISIBLE)
-        button(v, face, 1, face.sleepKey)
-    }
 
-    private fun line(v: RemoteViews, face: Face, text: String) {
-        show(v, R.id.w_line, text)
-        tint(v, R.id.w_line, face)
-    }
-
-    private fun forecast(v: RemoteViews, face: Face, on: Boolean, narrow: Boolean = false) {
-        show(v, R.id.w_label, if (on) (if (narrow) face.tag else face.label) else "")
-        show(v, R.id.w_value, if (on) face.value else "")
-        tint(v, R.id.w_label, face)
-    }
-
-    private fun clock(v: RemoteViews, face: Face, on: Boolean) {
-        val base = face.base
-        val visible = on && base > 0
-        v.setViewVisibility(R.id.w_clock, if (visible) View.VISIBLE else View.GONE)
-        v.setChronometer(R.id.w_clock, SystemClock.elapsedRealtime() - (face.now - (if (base > 0) base else face.now)), null, visible && face.ticking)
-    }
-
-    private fun progress(v: RemoteViews, face: Face, on: Boolean) {
-        val until = face.step?.optLong("until") ?: 0L
-        val visible = on && until > face.since && face.since > 0 && face.feed == null
-        v.setViewVisibility(R.id.w_progress, if (visible) View.VISIBLE else View.GONE)
-        if (face.plum && Build.VERSION.SDK_INT >= 31) v.setColorStateList(R.id.w_progress, "setProgressTintList", R.color.tone_sleep_pflaume)
-        if (visible) v.setProgressBar(R.id.w_progress, 1000, ((face.now - face.since) * 1000 / (until - face.since)).toInt().coerceIn(20, 1000), false)
-    }
-
-    /** Die Tastenreihe oder, nach einem Tipp auf Stillen, Flasche oder Brei, die Auswahl dafür. */
-    private fun actions(v: RemoteViews, face: Face, cells: Int, labels: Boolean, times: Boolean) {
-        val panel = face.panel
-        v.setViewVisibility(R.id.w_actions, if (cells > 0 && panel == null) View.VISIBLE else View.GONE)
-        v.setViewVisibility(R.id.w_panel, if (cells > 0 && panel != null) View.VISIBLE else View.GONE)
-        if (cells == 0) return
-        if (panel != null) return choose(v, face, panel, cells)
-        val keys = face.keys(cells)
-        CELLS.forEachIndexed { i, c ->
-            v.setViewVisibility(c[0], if (i < keys.size) View.VISIBLE else View.GONE)
-            if (i < keys.size) button(v, face, i + 1, keys[i], labels, times)
+        private fun dot(key: String) = when (key) {
+            "sleep", "wake" -> if (face.plum) R.drawable.w_dot_sleep_pflaume else R.drawable.w_dot_sleep
+            "breast", "done" -> R.drawable.w_dot_breast
+            "bottle", "save" -> R.drawable.w_dot_bottle
+            "solid" -> R.drawable.w_dot_solid
+            "wet" -> R.drawable.w_dot_wet
+            "dirty", "both" -> R.drawable.w_dot_dirty
+            else -> R.drawable.w_dot_plain
         }
-    }
 
-    private fun button(v: RemoteViews, face: Face, cell: Int, name: String, label: Boolean = false, time: Boolean = false) {
-        val (box, image, text, sub) = CELLS[cell - 1]
-        // Nach dem Tipp heißt die Taste anders: Aus „Schlaf“ wird „Wach“, aus „Stillen“ werden zwei
-        val undo = face.undo == (when (name) { "wake" -> "sleep"; "swap" -> "breast"; else -> name })
-        val key = if (undo) "undo" else name
-        v.setInt(image, "setBackgroundResource", dot(key, face.plum))
-        v.setImageViewResource(image, glyph(key))
-        show(v, text, if (label) face.context.getString(word(key)) else "")
-        show(v, sub, if (time && !undo) face.time(name).ifEmpty { " " } else if (time) " " else "")
-        v.setContentDescription(box, face.context.getString(say(key)))
-        v.setOnClickPendingIntent(box, if (face.ready) tap(face.context, key.uppercase(Locale.ROOT)) else Live.open(face.context, null))
-    }
-
-    private fun choose(v: RemoteViews, face: Face, panel: JSONObject, cells: Int) {
-        val c = face.context
-        val mode = panel.optString("mode")
-        val pills = when (mode) {
-            "breast" -> listOf("LEFT" to c.getString(R.string.side_left), "RIGHT" to c.getString(R.string.side_right))
-            "solid" -> listOf("TASTE" to c.getString(R.string.w_taste), "SOME" to c.getString(R.string.w_some), "LOTS" to c.getString(R.string.w_lots))
-            else -> emptyList()
+        private fun tag(key: String) = when (key) {
+            "breast" -> R.drawable.w_tag_breast
+            "bottle" -> R.drawable.w_tag_bottle
+            "solid" -> R.drawable.w_tag_solid
+            "wet" -> R.drawable.w_tag_wet
+            else -> R.drawable.w_tag_dirty
         }
-        val usual = if (mode == "solid") "SOME" else if (face.text("side") == "R") "RIGHT" else if (face.text("side") == "L") "LEFT" else ""
-        listOf(R.id.w_p1, R.id.w_p2, R.id.w_p3).forEachIndexed { i, id ->
-            val p = pills.getOrNull(i)
-            v.setViewVisibility(id, if (p == null) View.GONE else View.VISIBLE)
-            if (p == null) return@forEachIndexed
-            v.setTextViewText(id, p.second)
-            v.setInt(id, "setBackgroundResource", if (p.first != usual) R.drawable.w_pill else if (mode == "solid") R.drawable.w_pill_solid else R.drawable.w_pill_breast)
-            v.setOnClickPendingIntent(id, tap(c, p.first))
-        }
-        val bottle = mode == "bottle"
-        for (id in listOf(R.id.w_less, R.id.w_ml, R.id.w_more, R.id.w_save)) v.setViewVisibility(id, if (bottle) View.VISIBLE else View.GONE)
-        // Schmal reicht der Platz nicht für fünf Felder. Die Auswahl schließt sich dann von selbst.
-        v.setViewVisibility(R.id.w_close, if (mode != "breast" && cells < 5) View.GONE else View.VISIBLE)
-        v.setTextViewText(R.id.w_ml, c.getString(R.string.w_ml, panel.optInt("ml")))
-        v.setOnClickPendingIntent(R.id.w_close, tap(c, "CLOSE"))
-        v.setOnClickPendingIntent(R.id.w_less, tap(c, "LESS"))
-        v.setOnClickPendingIntent(R.id.w_more, tap(c, "MORE"))
-        v.setOnClickPendingIntent(R.id.w_save, tap(c, "SAVE"))
-    }
 
-    private fun show(v: RemoteViews, id: Int, text: String) {
-        v.setViewVisibility(id, if (text.isEmpty()) View.GONE else View.VISIBLE)
-        v.setTextViewText(id, text)
-    }
-
-    /** Hervorgehoben, wenn jetzt etwas zu tun ist. Ab Android 12 folgt die Farbe dem Nachtmodus von selbst. */
-    private fun tint(v: RemoteViews, id: Int, face: Face) {
-        val color = if (face.hot) R.color.window else R.color.muted
-        if (Build.VERSION.SDK_INT >= 31) v.setColor(id, "setTextColor", color) else v.setTextColor(id, face.context.getColor(color))
-    }
-
-    private const val SINCE = " seit "
-    private val CELLS = listOf(
-        listOf(R.id.w_c1, R.id.w_i1, R.id.w_l1, R.id.w_s1), listOf(R.id.w_c2, R.id.w_i2, R.id.w_l2, R.id.w_s2), listOf(R.id.w_c3, R.id.w_i3, R.id.w_l3, R.id.w_s3),
-        listOf(R.id.w_c4, R.id.w_i4, R.id.w_l4, R.id.w_s4), listOf(R.id.w_c5, R.id.w_i5, R.id.w_l5, R.id.w_s5),
-    )
-    private val FACTS = listOf(Triple(R.id.w_f1, R.id.w_fi1, R.id.w_ft1), Triple(R.id.w_f2, R.id.w_fi2, R.id.w_ft2), Triple(R.id.w_f3, R.id.w_fi3, R.id.w_ft3))
-    private val ROWS = listOf(
-        listOf(R.id.w_r1, R.id.w_ri1, R.id.w_rt1, R.id.w_rw1), listOf(R.id.w_r2, R.id.w_ri2, R.id.w_rt2, R.id.w_rw2), listOf(R.id.w_r3, R.id.w_ri3, R.id.w_rt3, R.id.w_rw3),
-        listOf(R.id.w_r4, R.id.w_ri4, R.id.w_rt4, R.id.w_rw4), listOf(R.id.w_r5, R.id.w_ri5, R.id.w_rt5, R.id.w_rw5),
-    )
-
-    private fun glyph(key: String) = when (key) {
-        "sleep" -> R.drawable.w_sleep
-        "wake" -> R.drawable.w_wake
-        "breast" -> R.drawable.w_breast
-        "bottle" -> R.drawable.w_bottle
-        "solid" -> R.drawable.w_solid
-        "wet" -> R.drawable.w_wet
-        "dirty" -> R.drawable.w_dirty
-        "swap" -> R.drawable.w_swap
-        "done" -> R.drawable.w_check
-        else -> R.drawable.w_undo
-    }
-
-    private fun dot(key: String, plum: Boolean) = when (key) {
-        "sleep", "wake" -> if (plum) R.drawable.w_dot_sleep_pflaume else R.drawable.w_dot_sleep
-        "breast", "done" -> R.drawable.w_dot_breast
-        "bottle" -> R.drawable.w_dot_bottle
-        "solid" -> R.drawable.w_dot_solid
-        "wet" -> R.drawable.w_dot_wet
-        "dirty" -> R.drawable.w_dot_dirty
-        else -> R.drawable.w_dot_plain
-    }
-
-    private fun tag(key: String) = when (key) {
-        "breast" -> R.drawable.w_tag_breast
-        "bottle" -> R.drawable.w_tag_bottle
-        "solid" -> R.drawable.w_tag_solid
-        "wet" -> R.drawable.w_tag_wet
-        else -> R.drawable.w_tag_dirty
-    }
-
-    private fun word(key: String) = when (key) {
-        "sleep" -> R.string.w_sleep
-        "wake" -> R.string.w_wake
-        "breast" -> R.string.w_breast
-        "bottle" -> R.string.w_bottle
-        "solid" -> R.string.w_solid
-        "wet" -> R.string.w_wet
-        "dirty" -> R.string.w_dirty
-        "swap" -> R.string.w_swap
-        "done" -> R.string.w_done
-        else -> R.string.w_undo
-    }
-
-    private fun say(key: String) = when (key) {
-        "sleep" -> R.string.w_say_sleep
-        "wake" -> R.string.w_say_wake
-        "breast" -> R.string.w_say_breast
-        "bottle" -> R.string.w_say_bottle
-        "solid" -> R.string.w_say_solid
-        "wet" -> R.string.w_say_wet
-        "dirty" -> R.string.w_say_dirty
-        "swap" -> R.string.w_say_swap
-        "done" -> R.string.w_say_done
-        else -> R.string.w_say_undo
-    }
-
-    /** Was alle Widgets in diesem Moment zeigen. */
-    class Face(
-        val context: Context,
-        val now: Long = System.currentTimeMillis(),
-        state: JSONObject? = Live.current(context).optJSONObject("widget"),
-        val panel: JSONObject? = WidgetTaps.panel(context, now),
-        val undo: String? = WidgetTaps.undoable(context, now),
-    ) {
-        /** Stand von vor 0.7.0: Gleich nach dem Update rechnet js/background.js neu. */
-        val state: JSONObject? = state?.takeIf { it.has("steps") }
-        val ready = this.state != null
-        val plum = text("palette") == "pflaume"
-        val feed: JSONObject? = this.state?.optJSONObject("feed")
-        private val steps = list("steps")
-        val step: JSONObject? = steps.lastOrNull { it.optLong("at") <= now }
-        val since = this.state?.optLong("since") ?: 0L
-        val ticking = feed == null || !feed.isNull("side")
-
-        /** Beginn der laufenden Uhr. Beim Stillen ohne Pausen gerechnet, in der Pause steht sie. */
-        val base = if (feed == null) since else if (ticking) feed.optLong("base") else now - feed.optLong("held")
-        val hot = feed == null && step?.optBoolean("hot") == true
-        val title = feed?.optString("title") ?: step?.optString("title") ?: context.getString(R.string.app_name)
-        val top = feed?.optString("title") ?: step?.optString("top").orEmpty()
-
-        /** Läuft ein Stilltimer, steht der Schlaf an der Stelle der Prognose. */
-        private val beside = if (feed == null) null else step?.optString("title").orEmpty().takeIf { SINCE in it }.orEmpty()
-        val label = beside?.substringBeforeLast(' ', "") ?: step?.optString("label").orEmpty()
-        val tag = if (beside != null) label else step?.optString("tag").orEmpty()
-        val value = beside?.substringAfterLast(' ') ?: step?.optString("value").orEmpty()
-        val line = if (!ready) context.getString(R.string.widget_open) else "$label $value".trim()
-        val short = if (value.isEmpty()) line else "$tag $value"
-        val others = text("others")
-        val sleepKey = if (this.state?.optBoolean("asleep") == true) "wake" else "sleep"
-
-        /** Nächster Moment, ab dem etwas anderes dasteht. */
-        val next: Long by lazy { (steps.map { it.optLong("at") } + WidgetTaps.expiry(context) + (now + STEP)).filter { it > now }.min() }
-
-        val day by lazy { WidgetArt(context, false, plum) }
-        val dusk by lazy { WidgetArt(context, true, plum) }
-
-        fun text(key: String): String = state?.optString(key).orEmpty()
-        fun list(key: String): List<JSONObject> = state?.optJSONArray(key)?.objects() ?: emptyList()
-        fun time(key: String): String = state?.optJSONObject("times")?.optString(key).orEmpty()
-
-        /** Tasten in fester Reihenfolge. Gefüttert wird meist auf ein oder zwei Arten, mehr Platz braucht es dafür nicht. */
-        fun keys(cells: Int): List<String> {
-            val diapers = listOf("wet", "dirty")
-            if (feed != null) return (listOf(sleepKey) + "swap" + "done" + diapers).takeLast(cells)
-            val feeds = state?.optJSONArray("feeds")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: listOf("breast", "bottle")
-            val mine = feeds.take(cells - 3)
-            return listOf(sleepKey) + listOf("breast", "bottle", "solid").filter { it in mine } + diapers
+        private fun say(key: String) = when (key) {
+            "sleep" -> R.string.w_say_sleep
+            "wake" -> R.string.w_say_wake
+            "breast" -> R.string.w_say_breast
+            "bottle" -> R.string.w_say_bottle
+            "solid" -> R.string.w_say_solid
+            "wet" -> R.string.w_say_wet
+            "dirty" -> R.string.w_say_dirty
+            "swap" -> R.string.w_say_swap
+            "done" -> R.string.w_say_done
+            "close" -> R.string.w_close
+            "less" -> R.string.w_less
+            "more" -> R.string.w_more
+            "save" -> R.string.w_save
+            else -> R.string.w_say_undo
         }
     }
 }
-
-fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }

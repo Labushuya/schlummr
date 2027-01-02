@@ -30,7 +30,9 @@ Nachts um drei mit einer Hand bedienbar: Ein Tipp hält den Moment fest, Details
 
 - **Web-Oberfläche in einer dünnen Kotlin-Hülle:** vollständig automatisch testbar, dieselbe Logik läuft in der App, im Hintergrund und im Browser.
 - **Geschwister:** Timer und Erinnerungen gelten für alle Kinder (`js/live.js`), Benachrichtigungen und Alarme tragen das Kind im Namen. Die Widgets zeigen das gewählte Kind, der Überblick auch die anderen.
-- **Widgets:** `js/widget.js` liefert fertige Texte samt dem, was später gilt (`steps`), `Widgets.kt` zeichnet nur. So stimmt die Anzeige stundenlang ohne neuen Lauf. Jedes Widget liegt in bis zu 14 Fassungen bereit, Android zeigt die größte, die passt. Kreis und Band malt `WidgetArt.kt` als Bild.
+- **Widgets:** `js/widget.js` liefert fertige Texte samt dem, was später gilt (`steps`), `Widgets.kt` zeichnet nur. So stimmt die Anzeige stundenlang ohne neuen Lauf. Kreis und Band malt `WidgetArt.kt` als Bild.
+- **Größe der Widgets:** Es gibt keine festen Fassungen und keine Annahme über das Raster. `WidgetPlan.kt` setzt jedes Widget für die Größe, die der Startbildschirm meldet: Blöcke mit Rang kommen hinein, solange Platz ist, dann wachsen Uhr, Kreis und Tasten, zuletzt die Abstände. Wird es eng, schrumpfen erst Abstände und Schrift, dann gelten kürzere Texte, dann entfällt der letzte Rang. Ein paar übliche Größen liegen als Ersatz bei, falls ein Startbildschirm nichts meldet.
+- **Zeiten, die mitlaufen:** Die Uhr ist ein `Chronometer`. „Vor 2:23 h“ in „Zuletzt“ ist eine `TextClock` in der Zeitzone, in der es damals Mitternacht war. Android stellt beide selbst weiter, ohne dass schlummr läuft.
 - **Tasten im Widget** schreiben sofort in die Datenbank und die Anzeige, danach rechnet `js/background.js` die Prognose neu. „Zurück“ stellt den Stand davor wieder her (`WidgetTaps.kt`).
 - **Kein Dauerdienst:** Timer sind Startzeitpunkte in der Datenbank, die Benachrichtigung zählt selbst.
 - **Hintergrund:** Etwa alle 15 Minuten fragt die App den Server nach Neuem. Nur dann läuft `js/background.js` in einer unsichtbaren WebView. Es schreibt immer nur einer, Oberfläche oder Hintergrund.

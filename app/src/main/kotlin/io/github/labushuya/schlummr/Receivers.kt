@@ -34,6 +34,10 @@ class ActionReceiver : BroadcastReceiver() {
             "DONE" -> if (feed != null) change(context, FINISH_FEED, feed, "breast")
             "SAVE" -> WidgetTaps.panel(context, System.currentTimeMillis())?.let { enter(context, "bottle", JSONObject().put("ml", it.optInt("ml")).put("what", it.optString("what")), "bottle") }
             "TASTE", "SOME", "LOTS" -> enter(context, "solid", JSONObject().put("food", "").put("amount", command.lowercase(Locale.ROOT)), "solid")
+            // Kleine Widgets ohne Platz für eine Auswahl nehmen, was üblich ist. Auf der Taste steht, was eingetragen wird.
+            "BREASTNOW" -> if (feed == null) enter(context, "breast", Edits.firstSide(WidgetTaps.usualSide(context), System.currentTimeMillis()), "breast")
+            "BOTTLENOW" -> enter(context, "bottle", WidgetTaps.usualBottle(context), "bottle")
+            "SOLIDNOW" -> enter(context, "solid", JSONObject().put("food", "").put("amount", "some"), "solid")
             "UNDO" -> WidgetTaps.undo(context)
             // Ab hier nur die Anzeige
             "BREAST", "BOTTLE", "SOLID" -> WidgetTaps.open(context, command.lowercase(Locale.ROOT))

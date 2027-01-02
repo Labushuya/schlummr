@@ -569,9 +569,9 @@ await step('Betrieb mit Android-Brücke (nachgebildet)', async () => {
   await p.locator('.sheet').getByLabel('Schließen').click();
   assert.equal(await p.getByRole('button', { name: /^Automatisch sichern Täglich, zuletzt heute/ }).count(), 1);
   await p.getByRole('button', { name: /^Widgets/ }).click();
-  for (const n of ['Schlaf', 'Überblick', 'Tageskreis', 'Eintragen']) await p.getByRole('button', { name: `${n} hinzufügen` }).click();
-  assert.deepEqual(await fake(() => globalThis.__fake.calls.filter((c) => c.startsWith('pin'))), ['pin sleep', 'pin today', 'pin ring', 'pin quick']);
-  assert.ok(await p.locator('.widgets img').evaluateAll((l) => l.length === 4 && l.every((i) => i.complete && i.naturalWidth > 100)), 'Bilder der Widgets fehlen');
+  for (const n of ['Überblick', 'Schlaf', 'Tageskreis', 'Eintragen', 'Zuletzt', 'Tagesverlauf', 'Woche', 'Taste Schlaf', 'Taste Stillen', 'Taste Flasche', 'Taste Brei', 'Taste Klein', 'Taste Groß']) await p.getByRole('button', { name: `${n} hinzufügen`, exact: true }).click();
+  assert.deepEqual(await fake(() => globalThis.__fake.calls.filter((c) => c.startsWith('pin'))), ['today', 'sleep', 'ring', 'quick', 'ago', 'log', 'week', 'one-sleep', 'one-breast', 'one-bottle', 'one-solid', 'one-wet', 'one-dirty'].map((k) => `pin ${k}`));
+  assert.ok(await p.locator('.widgets img').evaluateAll((l) => l.length === 7 && l.every((i) => i.complete && i.naturalWidth > 100)), 'Bilder der Widgets fehlen');
   await p.locator('.sheet').getByLabel('Schließen').click();
   // Update: von selbst gefunden, erst Freigabe, dann Fortschritt, Fehler und neuer Versuch
   assert.equal(await fake(() => globalThis.__fake.calls.filter((c) => c === 'check').length), 1);

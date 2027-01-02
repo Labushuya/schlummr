@@ -29,11 +29,11 @@ async function phone([w, h, zoom], { data = true, state = 'awake', at = NOW, kv 
   await p.addInitScript(([list, conf, up, mode, nav, status, zoom]) => {
     const s = (globalThis.__fake = { recs: new Map(list.map((r) => [r.id, r])) });
     const later = (f) => setTimeout(f, 0);
-    const devices = [{ id: 'ich', name: 'Papas Handy', app: '0.7.0', seen: Date.now() }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: Date.now() - 3 * 864e5 }];
+    const devices = [{ id: 'ich', name: 'Papas Handy', app: '0.8.0', seen: Date.now() }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: Date.now() - 3 * 864e5 }];
     globalThis.SchlummrNative = {
-      load: () => JSON.stringify({ records: [...s.recs.values()], kv: { theme: 'dark', deviceId: 'ich', seenVersion: '0.7.0', ...conf } }),
+      load: () => JSON.stringify({ records: [...s.recs.values()], kv: { theme: 'dark', deviceId: 'ich', seenVersion: '0.8.0', ...conf } }),
       put: (j) => { for (const r of JSON.parse(j)) s.recs.set(r.id, r); }, setKv: () => {}, setLive: () => {}, setBars: () => {}, haptic: () => {},
-      ready: () => later(() => globalThis.__schlummr.onInsets(status, nav, 0, 0)), systemDark: () => true, textZoom: () => zoom * 100, version: () => '0.7.0', openUrl: () => {}, copy: () => {},
+      ready: () => later(() => globalThis.__schlummr.onInsets(status, nav, 0, 0)), systemDark: () => true, textZoom: () => zoom * 100, version: () => '0.8.0', openUrl: () => {}, copy: () => {},
       updatesSupported: () => true, installAllowed: () => false, openInstallSettings: () => {}, installUpdate: () => {},
       checkUpdate: (id) => later(() => globalThis.__schlummr.resolve(id, up ? { version: '9.9.9', notes: '- Erste Neuerung mit einem etwas längeren Satz dahinter\n- Zweite Neuerung\n- Dritte Neuerung', size: 820000 } : null)),
       notificationsAllowed: () => false, requestNotifications: () => {}, exactAlarmsAllowed: () => false, openExactAlarmSettings: () => {}, batteryFree: () => false, openBatterySettings: () => {},
@@ -162,7 +162,7 @@ async function check(p, screen, name) {
 }
 const close = async (p) => { await p.locator('.sheet-head').getByLabel('Schließen').click(); await p.clock.runFor(100); };
 const ev = (id, type, ago, data, p = {}) => ({ id, kind: 'event', child: 'kind-1', type, start: NOW - ago, end: NOW - ago, data, note: '', by: 'ich', updatedAt: NOW - ago, ...p });
-const on = { syncUrl: 'http://192.0.2.10:8787', syncToken: TOKEN, deviceName: 'Papas Handy', syncedAt: NOW, devices: [{ id: 'ich', name: 'Papas Handy', app: '0.7.0', seen: NOW }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: NOW - 3 * DAY }] };
+const on = { syncUrl: 'http://192.0.2.10:8787', syncToken: TOKEN, deviceName: 'Papas Handy', syncedAt: NOW, devices: [{ id: 'ich', name: 'Papas Handy', app: '0.8.0', seen: NOW }, { id: 'zwei', name: 'Mamas sehr langes Zweithandy', app: '0.4.1', seen: NOW - 3 * DAY }] };
 const note = 'In der Trage eingeschlafen, vorher sehr unruhig und mehrfach aufgewacht';
 const extra = [
   ev('g1', 'growth', 40 * DAY, { g: 4080, mm: 530, head: 371 }), ev('g2', 'growth', 9 * DAY, { g: 5110, mm: 570 }), ev('g3', 'growth', 5 * 36e5, { g: 5420, mm: 585, head: 392 }, { by: 'zwei', note: note }),
@@ -228,7 +228,7 @@ for (const screen of SCREENS) {
   // Einstellungen und alle Blätter darin
   await p.getByLabel(/^Einstellungen/).click();
   await check(p, screen, 'Einstellungen');
-  for (const n of ['Weiteres Kind', 'Zwei Handys', 'Erinnerungen', 'Aussehen', 'Widgets', 'Automatisch sichern', 'Version 0.7.0', 'Was ist neu?']) {
+  for (const n of ['Weiteres Kind', 'Zwei Handys', 'Erinnerungen', 'Aussehen', 'Widgets', 'Automatisch sichern', 'Version 0.8.0', 'Was ist neu?']) {
     await p.locator('.group').getByText(n, { exact: true }).click();
     await check(p, screen, `Einstellungen, ${n}`);
     if (n === 'Zwei Handys') {

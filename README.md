@@ -17,7 +17,7 @@
 - **Schnell eintragen und korrigieren:** Schlaf, Stillen, Flasche, Brei, Abpumpen und Windeln mit ein bis zwei Tipps
 - **Schlafprognose nach Wochenalter:** Richtwerte bis drei Jahre, angepasst an die letzten 14 Tage
 - **Gesundheit:** Medikamente mit Erinnerung, Temperatur, U-Untersuchungen und Impfungen, dazu ein Bericht für die Praxis als PDF
-- **Widgets:** vier Stück vom schmalen Schlafstand bis zum Überblick mit Tagesband, mit Tasten, die ohne Umweg eintragen
+- **Widgets:** sieben Stück vom Schlafstand bis zur Woche, dazu eines je Taste. Alle passen sich jeder Größe an, Tasten tragen ohne Umweg ein
 - **Für die Nacht:** Rotlicht, große Tasten, laufende Timer auf dem Sperrbildschirm
 - **Geschwister:** alle Kinder auf einen Blick, Timer und Erinnerungen für jedes
 - **Zu zweit:** Zwei Handys gleichen sich verschlüsselt über einen eigenen Server zu Hause ab

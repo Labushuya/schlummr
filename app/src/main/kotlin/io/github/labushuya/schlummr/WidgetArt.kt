@@ -31,6 +31,7 @@ class WidgetArt(context: Context, night: Boolean, plum: Boolean) {
     private val window = colors.getColor(R.color.window)
     private val card = colors.getColor(if (plum) R.color.card_bottom_pflaume else R.color.card_bottom)
     private val rings = HashMap<Boolean, Bitmap>()
+    private val bars = HashMap<Pair<Int, Int>, Bitmap>()
 
     private fun tone(key: String) = colors.getColor(
         when (key) {
@@ -54,7 +55,7 @@ class WidgetArt(context: Context, night: Boolean, plum: Boolean) {
 
     private class Span(val a: Long, val b: Long, val night: Boolean)
 
-    private class Day(face: Widgets.Face) {
+    private class Day(face: Face) {
         val now = face.now
         val from = now - BACK
         val to = now + AHEAD
@@ -72,7 +73,7 @@ class WidgetArt(context: Context, night: Boolean, plum: Boolean) {
     }
 
     /** @param hours mit Uhrzeiten am inneren Rand, nur lesbar, wenn das Widget groß ist */
-    fun ring(face: Widgets.Face, hours: Boolean): Bitmap = rings.getOrPut(hours) {
+    fun ring(face: Face, hours: Boolean): Bitmap = rings.getOrPut(hours) {
         val d = Day(face)
         val out = Bitmap.createBitmap(RING, RING, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
@@ -105,15 +106,16 @@ class WidgetArt(context: Context, night: Boolean, plum: Boolean) {
         out
     }
 
-    /** Derselbe Tag als Band, in der Breite des Widgets. @param width in dp */
-    fun bar(face: Widgets.Face, width: Float): Bitmap {
+    /** Derselbe Tag als Band. @param width und height in dp */
+    fun bar(face: Face, width: Float, height: Float): Bitmap = bars.getOrPut(width.toInt() to height.toInt()) {
         val d = Day(face)
-        val k = 3f
+        // Breite Bänder etwas gröber, damit die Bilder aller Größen zusammen klein bleiben
+        val k = minOf(3f, 1000f / width)
         val w = width * k
-        val out = Bitmap.createBitmap(w.toInt().coerceIn(1, 2000), (38 * k).toInt(), Bitmap.Config.ARGB_8888)
+        val out = Bitmap.createBitmap(w.toInt().coerceAtLeast(1), (height * k).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         val top = 4 * k
-        val bottom = 23 * k
+        val bottom = (height - 15) * k
         fun x(t: Long) = (t - d.from).toFloat() / (d.to - d.from) * w
         val band = RectF(0f, top, w, bottom)
         c.save()
@@ -140,9 +142,9 @@ class WidgetArt(context: Context, night: Boolean, plum: Boolean) {
             hour.add(Calendar.HOUR_OF_DAY, 1)
             val h = hour.get(Calendar.HOUR_OF_DAY)
             val cx = x(hour.timeInMillis)
-            if (h % 6 == 0 && cx > 8 * k && cx < w - 8 * k) c.drawText("$h", cx, 36.5f * k, p)
+            if (h % 6 == 0 && cx > 8 * k && cx < w - 8 * k) c.drawText("$h", cx, (height - 1.5f) * k, p)
         }
-        return out
+        out
     }
 
     private fun mark(c: Canvas, x: Float, y: Float, r: Float, tone: String) {

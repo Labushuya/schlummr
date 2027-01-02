@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 const mem = {};
 globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => (mem[k] = v) };
 const { Store } = await import('../app/src/main/assets/web/js/store.js');
@@ -109,6 +109,78 @@ test('Geschwister: Name dabei, das andere Kind in einer Zeile', () => {
   s.set({ currentChild: c.id });
   const w = widget();
   assert.deepEqual([w.who, w.steps[0].title, w.others], ['Mila', 'Mila wach seit 10:00', 'Ben: schläft seit 09:40']);
+});
+
+test('Zuletzt: wie lange her, kurz zusammengefasst oder nach Art getrennt, nicht beim Stillen', () => {
+  const { s, c, widget } = home('2026-12-30T15:00');
+  s.add(c.id, 'sleep', s.t - 3 * HOUR, s.t - 2 * HOUR);
+  s.add(c.id, 'bottle', s.t - 30 * HOUR, s.t - 30 * HOUR, { ml: 110, what: 'pre' });
+  s.add(c.id, 'breast', s.t - 90 * MIN, s.t - 80 * MIN, { segments: [{ side: 'L', start: s.t - 90 * MIN, end: s.t - 80 * MIN }] });
+  s.add(c.id, 'diaper', s.t - 5 * HOUR, s.t - 5 * HOUR, { wet: true, dirty: true });
+  s.add(c.id, 'diaper', s.t - HOUR, s.t - HOUR, { wet: true, dirty: false });
+  const short = (/** @type {any[]} */ l) => l.map((x) => [x.tone, x.label, (s.t - x.at) / MIN, x.day, x.text]);
+  let w = widget();
+  assert.deepEqual(short(w.ago.few), [['breast', 'Getrunken', 90, '', '13:30'], ['wet', 'Windel', 60, '', 'klein, 14:00'], ['wake', 'Wach', 120, '', 'seit 13:00']]);
+  assert.deepEqual(short(w.ago.more), [
+    ['breast', 'Stillen', 90, '', '13:30'], ['bottle', 'Flasche', 1800, 'gestern', '110 ml, 09:00'],
+    ['wet', 'Windel klein', 60, '', '14:00'], ['dirty', 'Windel groß', 300, '', '10:00'], ['wake', 'Wach', 120, '', 'seit 13:00'],
+  ]);
+  s.startBreast(c.id, 'R', s.t);
+  w = widget();
+  assert.ok(![...w.ago.few, ...w.ago.more].some((x) => x.tone === 'breast'), 'der laufende Timer steht für sich');
+});
+
+test('Tagesverlauf: heute und gestern mit Überschrift, neueste zuerst', () => {
+  const { s, c, widget } = home('2026-12-30T10:00');
+  s.add(c.id, 'solid', s.t - HOUR, s.t - HOUR, { food: 'Pastinake', amount: 'some' });
+  s.add(c.id, 'sleep', s.t - 12 * HOUR, s.t - 3 * HOUR);
+  s.add(c.id, 'bottle', s.t - 14 * HOUR, s.t - 14 * HOUR, { ml: 90, what: 'mumi' });
+  const { recent } = widget();
+  assert.deepEqual(recent.slice(0, 4), [
+    { tone: 'solid', text: 'Pastinake', short: 'Brei', when: '09:00' },
+    { tone: 'sleep', text: '9 h geschlafen', short: '9 h', when: 'bis 07:00' },
+    { head: 'Gestern' },
+    { tone: 'bottle', text: recent[3].text, short: '90 ml', when: '20:00' },
+  ]);
+  assert.match(recent[3].text, /90 ml/);
+  for (let i = 0; i < 60; i++) s.add(c.id, 'diaper', s.t - (i + 1) * 8 * MIN, s.t - (i + 1) * 8 * MIN, { wet: true, dirty: false });
+  assert.equal(widget().recent.length, 40, 'mehr passt nicht durch die Übergabe an Android');
+});
+
+test('Woche: sieben Tage, heute zuletzt, der angefangene Tag zählt nicht in den Schnitt', () => {
+  const { s, widget } = home('2026-12-30T10:00');
+  const { days, mean } = widget().week;
+  assert.deepEqual(days.map((/** @type {any} */ d) => d.day), ['Do', 'Fr', 'Sa', 'So', 'Mo', 'Di', 'Mi']);
+  const full = days.slice(0, 5);
+  assert.ok(full.every((/** @type {any} */ d) => d.night > 6 * 60 && d.nap > 60 && d.night + d.nap < 19 * 60), JSON.stringify(full));
+  assert.match(mean, /^1\d h/);
+  const before = widget().week;
+  s.t += 2 * MIN;
+  assert.deepEqual(widget().week, before, 'nicht jede Minute neu zeichnen');
+});
+
+test('Brei-Taste erst ab dem fünften Monat, außer es gab schon welchen', () => {
+  const { s, c, widget } = home('2026-12-30T10:00', { birth: '2026-09-20' });
+  assert.deepEqual(widget().feeds, ['breast', 'bottle']);
+  s.add(c.id, 'solid', s.t - HOUR, s.t - HOUR, { food: '', amount: 'taste' });
+  assert.ok(widget().feeds.includes('solid'));
+});
+
+test('Jedes Widget steht in der Auswahl der App, im Manifest und hat Vorschaubilder', () => {
+  const read = (/** @type {string} */ p) => readFileSync(new URL(`../app/src/main/${p}`, import.meta.url), 'utf8');
+  const kinds = [...read('kotlin/io/github/labushuya/schlummr/Widgets.kt').matchAll(/^ {8}[A-Z_]+\("([\w-]+)", (\w+)::class\.java/gm)].map((m) => [m[1], m[2]]);
+  assert.equal(kinds.length, 13);
+  const sheet = read('assets/web/js/ui/widgets.js');
+  const offered = [...[...sheet.matchAll(/key: '(\w+)'/g)].map((m) => m[1]), ...[...sheet.split('SINGLE =')[1].split(';')[0].matchAll(/\['(\w+)',/g)].map((m) => `one-${m[1]}`)];
+  assert.deepEqual(offered.sort(), kinds.map((k) => k[0]).sort());
+  for (const [key, provider] of kinds) {
+    assert.ok(read('AndroidManifest.xml').includes(`android:name=".${provider}"`), provider);
+    const name = key.replace('-', '_');
+    const xml = read(`res/xml/${name}_widget.xml`);
+    for (const part of [`@drawable/w_preview_${name}"`, 'resizeMode="horizontal|vertical"', 'minResizeWidth="40dp"']) assert.ok(xml.includes(part), `${name}: ${part}`);
+    assert.ok(!xml.includes('maxResize'), `${name}: keine Obergrenze`);
+    for (const d of ['drawable-xxhdpi', 'drawable-night-xxhdpi']) assert.ok(existsSync(new URL(`../app/src/main/res/${d}/w_preview_${name}.webp`, import.meta.url)), `${d} ${name}`);
+  }
 });
 
 test('Ganz neu: keine erfundene Prognose, Aufforderung statt leerer Fläche', () => {

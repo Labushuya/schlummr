@@ -12,8 +12,8 @@ import { ageOf, dayStats, isNightSleep, planDay, sideTotals, suggestedSide, wake
 /**
  * Was ab `at` im Widget steht.
  * title: „Schläft seit 18:42“, top: „schläft seit“, label und value: „Aufwachen etwa“ und „06:30“,
- * tag: kurze Fassung von label, hot: jetzt ist etwas zu tun, until: Ende des Balkens oder 0
- * @typedef {{at:number, title:string, top:string, label:string, tag:string, value:string, hot:boolean, until:number}} Step
+ * tag: kurze Fassung von label, mini: noch kürzer, hot: jetzt ist etwas zu tun, until: Ende des Balkens oder 0
+ * @typedef {{at:number, title:string, top:string, label:string, tag:string, mini:string, value:string, hot:boolean, until:number}} Step
  */
 
 /** Eine Prognose auf die Minute täuscht Genauigkeit vor. @param {number} t */
@@ -34,30 +34,30 @@ export function stepsOf(child, events, status, now, who = '') {
   switch (status.state) {
     case 'asleep': {
       const h = head('schläft', status.since);
-      const until = (/** @type {number} */ at, /** @type {number} */ to) => ({ at, ...h, label: 'Aufwachen etwa', tag: 'bis etwa', value: about(to), hot: false, until: Math.round(to) });
+      const until = (/** @type {number} */ at, /** @type {number} */ to) => ({ at, ...h, label: 'Aufwachen etwa', tag: 'bis etwa', mini: 'bis', value: about(to), hot: false, until: Math.round(to) });
       const { at, dawn } = wakeForecast(child, events, status, now);
       const last = dawn ?? at;
       /** @type {Step[]} */ const out = [until(0, at)];
       if (last > at) out.push(until(Math.round(at + 15 * MIN), last));
-      out.push({ at: Math.round(last + (status.night ? 30 : 10) * MIN), ...h, label: 'Länger als sonst seit', tag: 'länger seit', value: about(last), hot: false, until: 0 });
+      out.push({ at: Math.round(last + (status.night ? 30 : 10) * MIN), ...h, label: 'Länger als sonst seit', tag: 'länger seit', mini: 'über', value: about(last), hot: false, until: 0 });
       return out;
     }
     case 'nightwake': {
       const { dawn } = wakeForecast(child, events, status, now);
-      return [{ at: 0, ...head('nachts wach', status.since), label: 'Nacht bis etwa', tag: 'Nacht bis', value: about(dawn ?? now), hot: false, until: 0 }];
+      return [{ at: 0, ...head('nachts wach', status.since), label: 'Nacht bis etwa', tag: 'Nacht bis', mini: 'bis', value: about(dawn ?? now), hot: false, until: 0 }];
     }
     case 'awake': {
       const h = head('wach', status.since);
       const { next } = status;
       const night = next.kind === 'night';
       return [
-        { at: 0, ...h, label: night ? 'Bettzeit etwa' : 'Einschlafen etwa', tag: night ? 'Bett etwa' : 'müde etwa', value: about(next.at), hot: false, until: Math.round(next.at) },
-        { at: Math.round(next.from), ...h, label: night ? 'Jetzt ins Bett, bis' : 'Jetzt hinlegen, bis', tag: night ? 'ins Bett bis' : 'hinlegen bis', value: about(next.to), hot: true, until: Math.round(next.at) },
-        { at: Math.round(next.to), ...h, label: 'Müde schon seit', tag: 'müde seit', value: about(next.from), hot: true, until: 0 },
+        { at: 0, ...h, label: night ? 'Bettzeit etwa' : 'Einschlafen etwa', tag: night ? 'Bett etwa' : 'müde etwa', mini: night ? 'Bett' : 'müde', value: about(next.at), hot: false, until: Math.round(next.at) },
+        { at: Math.round(next.from), ...h, label: night ? 'Jetzt ins Bett, bis' : 'Jetzt hinlegen, bis', tag: night ? 'ins Bett bis' : 'hinlegen bis', mini: 'bis', value: about(next.to), hot: true, until: Math.round(next.at) },
+        { at: Math.round(next.to), ...h, label: 'Müde schon seit', tag: 'müde seit', mini: 'seit', value: about(next.from), hot: true, until: 0 },
       ];
     }
     default:
-      return [{ at: 0, title: who ? `${who}: noch kein Schlaf` : 'Noch kein Schlaf', top: 'noch kein Schlaf', label: 'Tippen beim Einschlafen', tag: '', value: '', hot: false, until: 0 }];
+      return [{ at: 0, title: who ? `${who}: noch kein Schlaf` : 'Noch kein Schlaf', top: 'noch kein Schlaf', label: 'Tippen beim Einschlafen', tag: 'Tippen', mini: '', value: '', hot: false, until: 0 }];
   }
 }
 
@@ -76,12 +76,84 @@ const shown = (e) => e.end != null && (['sleep', ...FEEDS].includes(e.type) || (
 /** @param {Event} e */
 const doneAt = (e) => (e.type === 'sleep' ? e.end ?? e.start : e.start);
 
-/** Eine Zeile unter „Zuletzt“. @param {Event} e @param {number} now */
-function line(e, now) {
+/**
+ * Ein Eintrag als Zeile, lang und kurz. Die Uhrzeit gilt immer, der Tag steht als Überschrift darüber.
+ * @param {Event} e
+ */
+function line(e) {
+  const tone = toneOf(e);
+  if (e.type === 'sleep') {
+    const long = duration(/** @type {number} */ (e.end) - e.start);
+    return { tone, text: `${long} geschlafen`, short: long, when: `bis ${clock(/** @type {number} */ (e.end))}` };
+  }
+  const time = clock(e.start);
+  if (e.type === 'solid') return { tone, text: e.data.food || `Brei, ${AMOUNT[e.data.amount] ?? 'etwas'}`, short: 'Brei', when: time };
   const text = brief(e);
-  if (e.type === 'sleep') return { tone: 'sleep', text: `${duration((e.end ?? now) - e.start)} geschlafen`, when: `bis ${when(e.end ?? now, now)}` };
-  if (e.type === 'solid') return { tone: 'solid', text: e.data.food || `Brei, ${AMOUNT[e.data.amount] ?? 'etwas'}`, when: when(e.start, now) };
-  return { tone: toneOf(e), text: text[0].toUpperCase() + text.slice(1), when: when(e.start, now) };
+  const short = e.type === 'bottle' ? `${e.data.ml} ml` : tone === 'both' ? 'beides' : tone === 'dirty' ? 'groß' : tone === 'wet' ? 'klein' : 'gestillt';
+  return { tone, text: text[0].toUpperCase() + text.slice(1), short, when: time };
+}
+
+/** So weit reicht der Tagesverlauf: heute und gestern. */
+const LOG = 40;
+
+/** Einträge von heute und gestern, neueste zuerst, mit Überschrift je Tag. @param {Event[]} done @param {number} now */
+function logOf(done, now) {
+  const today = startOfDay(now);
+  const yesterday = startOfDay(addDays(today, -1));
+  /** @type {any[]} */ const out = [];
+  let day = today;
+  for (const e of done) {
+    const t = doneAt(e);
+    if (t < yesterday || out.length >= LOG) break;
+    if (t < day) {
+      out.push({ head: 'Gestern' });
+      day = yesterday;
+    }
+    out.push(line(e));
+  }
+  return out;
+}
+
+/**
+ * Seit wann ist was her? Kurz für wenig Platz: Trinken, Windel, Schlaf. Mit mehr Platz nach Art getrennt.
+ * @param {Event[]} done neueste zuerst @param {Status} status @param {number} now @param {boolean} feeding
+ */
+function agoOf(done, status, now, feeding) {
+  const last = (/** @type {(e:Event)=>boolean} */ ok) => done.find((e) => e.type !== 'sleep' && ok(e));
+  const item = (/** @type {Event|undefined} */ e, /** @type {string} */ label, /** @type {string} */ text) => (e ? [{ tone: toneOf(e), label, at: e.start, day: now - e.start < 20 * HOUR ? '' : when(e.start, now), text: [text, clock(e.start)].filter(Boolean).join(', ') }] : []);
+  const ml = (/** @type {Event|undefined} */ e) => (e?.type === 'bottle' ? `${e.data.ml} ml` : '');
+  const feed = last((e) => FEEDS.includes(/** @type {any} */ (e.type)));
+  const diaper = last((e) => e.type === 'diaper');
+  // Läuft das Stillen gerade, wäre „zuletzt getrunken“ falsch
+  const fed = feeding ? [] : item(feed, feed?.type === 'solid' ? 'Gegessen' : 'Getrunken', ml(feed));
+  const sleep = 'since' in status && status.since !== undefined ? [{ tone: status.state === 'asleep' ? 'sleep' : 'wake', label: status.state === 'asleep' ? 'Schläft' : 'Wach', at: status.since, day: '', text: `seit ${clock(status.since)}` }] : [];
+  const kind = (/** @type {string} */ type, /** @type {string} */ label) => {
+    const e = last((x) => x.type === type || (x.type === 'diaper' && x.data[type]));
+    return item(e && e.type === 'diaper' ? { ...e, data: { [type]: true } } : e, label, ml(e));
+  };
+  return {
+    few: [...fed, ...item(diaper, 'Windel', diaper && toneOf(diaper) === 'both' ? 'beides' : diaper?.data.dirty ? 'groß' : 'klein'), ...sleep],
+    more: [...(feeding ? [] : kind('breast', 'Stillen')), ...kind('bottle', 'Flasche'), ...kind('solid', 'Brei'), ...kind('wet', 'Windel klein'), ...kind('dirty', 'Windel groß'), ...sleep],
+  };
+}
+
+const WEEKDAY = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+
+/** Die letzten sieben Tage, heute zuletzt. @param {import('./rhythm.js').Child} child @param {Event[]} mine @param {Status} status @param {number} now */
+function weekOf(child, mine, status, now) {
+  const today = startOfDay(now);
+  const near = mine.filter((e) => (e.end ?? now) > addDays(today, -7));
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const day = startOfDay(addDays(today, i - 6));
+    const s = dayStats(child, near, day, now, status.model);
+    // Läuft gerade ein Schlaf, ändert sich heute jede Minute. Auf Viertelstunden reicht für einen Balken.
+    const min = (/** @type {number} */ ms) => (i === 6 ? Math.round(ms / (15 * MIN)) * 15 : Math.round(ms / MIN));
+    return { day: WEEKDAY[new Date(day).getDay()], night: min(s.sleepNight), nap: min(s.sleepDay), feeds: s.feeds + s.solids, diapers: s.diapers };
+  });
+  // Ein angefangener Tag und Tage ohne Eintrag verfälschen den Schnitt
+  const full = days.slice(0, 6).filter((d) => d.night + d.nap > 0);
+  const mean = full.reduce((a, d) => a + d.night + d.nap, 0) / (full.length || 1);
+  return { days, mean: full.length ? duration(mean * MIN) : '' };
 }
 
 /** @param {Store} store @param {import('./live.js').Kid} kid @param {number} now @param {string} others Zustand der Geschwister */
@@ -96,7 +168,9 @@ export function widgetOf(store, { child, status }, now, others) {
 
   // Vorn steht, womit in den letzten zwei Wochen gefüttert wurde. Wie viele Tasten passen, entscheidet das Widget.
   const used = FEEDS.map((type) => ({ type, n: mine.filter((e) => e.type === type && e.start > now - RECENT).length })).filter((f) => f.n).sort((a, b) => b.n - a.n).map((f) => f.type);
-  const usual = ageOf(child, now).weeks < 52 ? FEEDS : [...FEEDS].reverse();
+  const weeks = ageOf(child, now).weeks;
+  // Brei beginnt frühestens mit dem fünften Monat, siehe docs/QUELLEN.md
+  const usual = weeks < 17 ? FEEDS.slice(0, 2) : weeks < 52 ? FEEDS : [...FEEDS].reverse();
   const feeds = [...used, ...usual.filter((type) => !used.includes(type))];
 
   const last = (/** @type {(e:Event)=>boolean} */ ok) => mine.filter((e) => e.end != null && ok(e)).at(-1);
@@ -116,7 +190,13 @@ export function widgetOf(store, { child, status }, now, others) {
     times.dirty ? { tone: 'dirty', text: times.dirty } : null,
   ].filter(Boolean);
 
-  const s = dayStats(child, store.events, startOfDay(now), now, status.model);
+  const done = mine.filter(shown).sort((a, b) => doneAt(b) - doneAt(a));
+  const today = startOfDay(now);
+  // Nickerchen von heute und die letzte Nacht, ohne den laufenden Schlaf
+  const sleeps = done.filter((e) => e.type === 'sleep' && doneAt(e) >= today);
+  const before = sleeps.reduce((a, e) => a + /** @type {number} */ (e.end) - Math.max(today, e.start), 0);
+
+  const s = dayStats(child, store.events, today, now, status.model);
   const slept = s.sleepDay + s.sleepNight;
   const sum = [slept >= MIN && status.state !== 'asleep' ? `${duration(slept)} geschlafen` : '', s.feeds ? `${s.feeds}-mal getrunken` : '', s.diapers ? `${s.diapers} ${s.diapers === 1 ? 'Windel' : 'Windeln'}` : ''].filter(Boolean).join(', ');
 
@@ -134,7 +214,13 @@ export function widgetOf(store, { child, status }, now, others) {
     facts,
     times,
     // Was gerade läuft, steht schon oben
-    recent: mine.filter(shown).sort((a, b) => doneAt(b) - doneAt(a)).slice(0, 5).map((e) => line(e, now)),
+    recent: logOf(done, now),
+    ago: agoOf(done, status, now, !!feed),
+    nights: {
+      sum: before >= MIN ? `${status.state === 'asleep' ? 'Davor heute' : 'Heute'} ${duration(before)}` : '',
+      rows: sleeps.slice(0, 8).map((e) => ({ text: `${clock(e.start)} bis ${clock(/** @type {number} */ (e.end))}`, short: clock(e.start), when: duration(/** @type {number} */ (e.end) - e.start) })),
+    },
+    week: weekOf(child, mine, status, now),
     feeds,
     feed: feed ? { id: feed.id, side: open?.side ?? null, other: open ? SIDE[open.side === 'L' ? 'R' : /** @type {'L'} */ ('L')] : '', title: open ? `Trinkt ${SIDE[/** @type {'L'} */ (open.side)].toLowerCase()}` : 'Stillen, Pause', base: open ? now - totals.L - totals.R : 0, held: open ? 0 : totals.L + totals.R } : null,
     side: side ?? '',

@@ -37,14 +37,21 @@ object WidgetTaps {
 
     fun close(context: Context) = Db.get(context).setKv(PANEL, "null")
 
+    private fun widget(context: Context) = Live.current(context).optJSONObject("widget")
+
+    /** Menge und Sorte der letzten Flasche. */
+    fun usualBottle(context: Context): JSONObject {
+        val usual = widget(context)?.optJSONObject("bottle")
+        return JSONObject().put("ml", usual?.optInt("ml", 90) ?: 90).put("what", usual?.optString("what", "pre") ?: "pre")
+    }
+
+    /** Die Seite, die als Nächstes dran ist. */
+    fun usualSide(context: Context): String = widget(context)?.optString("side")?.takeIf { it == "R" } ?: "L"
+
     /** Auswahl öffnen, bei der Flasche mit der Menge vom letzten Mal. */
     fun open(context: Context, mode: String) {
-        val p = JSONObject().put("mode", mode).put("at", System.currentTimeMillis())
-        if (mode == "bottle") {
-            val usual = Live.current(context).optJSONObject("widget")?.optJSONObject("bottle")
-            p.put("ml", usual?.optInt("ml", 90) ?: 90).put("what", usual?.optString("what", "pre") ?: "pre")
-        }
-        Db.get(context).setKv(PANEL, p.toString())
+        val p = if (mode == "bottle") usualBottle(context) else JSONObject()
+        Db.get(context).setKv(PANEL, p.put("mode", mode).put("at", System.currentTimeMillis()).toString())
     }
 
     /** Menge ändern, in denselben Grenzen wie in der App. */

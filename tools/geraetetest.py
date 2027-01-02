@@ -416,6 +416,16 @@ time.sleep(2)
 press("Letzten Eintrag rückgängig machen")
 until("Zurückgenommene Windel bleibt stehen", lambda: len(mine("diaper")) == count_wet + 1 and any(x.get("type") == "diaper" and x.get("deleted") for x in peer()), 90)
 
+step("Widget mit nur einer Taste trägt ohne Auswahl ein")
+bottles = len(mine("bottle"))
+sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_BOTTLENOW")
+until("Flasche ohne Auswahl fehlt", lambda: len(mine("bottle")) == bottles + 1, 90)
+assert mine("bottle")[-1]["data"]["ml"] == mine("bottle")[0]["data"]["ml"], "nicht die übliche Menge"
+sh(f"am broadcast -n {PKG}/.ActionReceiver -a {PKG}.WIDGET_BREASTNOW")
+until("Stillen ohne Auswahl fehlt", lambda: "Mila trinkt" in notes(), 30)
+press("Stillen beenden")
+until("Stilltimer läuft weiter", lambda: "Mila trinkt" not in notes(), 20)
+
 step("Widgets in allen Größen, hell und dunkel, auch mit großer Schrift")
 states = subprocess.run(["node", "web-tests/widgets.mjs"], capture_output=True, check=True, env={**os.environ, "TZ": "Europe/Berlin"}).stdout
 (SHOTS / "widgets.json").write_bytes(states)
@@ -423,7 +433,8 @@ adb("push", str(SHOTS / "widgets.json"), "/data/local/tmp/widgets.json")
 sh(f"mkdir -p /data/data/{PKG}/files && cp /data/local/tmp/widgets.json /data/data/{PKG}/files/widgets.json && chmod 644 /data/data/{PKG}/files/widgets.json && chown $(stat -c %u:%g /data/data/{PKG}) /data/data/{PKG}/files /data/data/{PKG}/files/widgets.json && restorecon -R /data/data/{PKG}/files")
 sh("logcat -c")
 sh(f"am start -W -n {PKG}/.WidgetGallery")
-until("Die Widgets werden nicht fertig gezeichnet", lambda: "FERTIG" in sh("logcat -d -s schlummr-widgets"), 240)
+until("Die Widgets werden nicht fertig gezeichnet", lambda: "FERTIG" in sh("logcat -d -s schlummr-widgets"), 480)
+print(*re.findall(r"GEWICHT (.*)", sh("logcat -d -s schlummr-widgets")), sep="\n")
 faults = re.findall(r"FEHLER (.*)", sh("logcat -d -s schlummr-widgets"))
 adb("pull", f"/data/data/{PKG}/files/widgets", str(SHOTS), check=False)
 assert not faults, "\n".join(faults[:40])
@@ -510,7 +521,8 @@ launch()
 find("Windel groß|Windel klein")
 tap("^Einstellungen")
 tap("^Widgets")
-for name, provider in {"Schlaf": "SleepWidget", "Überblick": "TodayWidget", "Tageskreis": "RingWidget", "Eintragen": "QuickWidget"}.items():
+for name, provider in {"Überblick": "TodayWidget", "Schlaf": "SleepWidget", "Tageskreis": "RingWidget", "Eintragen": "QuickWidget", "Zuletzt": "AgoWidget", "Tagesverlauf": "LogWidget", "Woche": "WeekWidget",
+                       "Taste Schlaf": "SleepButton", "Taste Stillen": "BreastButton", "Taste Flasche": "BottleButton", "Taste Brei": "SolidButton", "Taste Klein": "WetButton", "Taste Groß": "DirtyButton"}.items():
     print("  ", name, flush=True)
     scroll_to(f"{name} hinzufügen")
     shot(f"widget-dialog-{provider}")

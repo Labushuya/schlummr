@@ -196,7 +196,7 @@ export const openExactAlarmSettings = () => N?.openExactAlarmSettings();
 export const batteryFree = () => (N ? !!N.batteryFree() : true);
 export const openBatterySettings = () => N?.openBatterySettings();
 export const canPinWidget = () => (N ? !!N.canPinWidget() : false);
-/** @param {'sleep'|'today'|'ring'|'quick'} which */
+/** @param {string} which Name aus Widgets.Kind */
 export const pinWidget = (which) => N?.pinWidget(which);
 /** Hintergrundaufgaben nach geänderten Einstellungen neu planen. */
 export const plan = () => N?.plan();

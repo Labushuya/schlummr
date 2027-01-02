@@ -74,5 +74,59 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/quick_widget" />
         </receiver>
+        <receiver android:name=".AgoWidget" android:exported="false" android:label="@string/w_ago_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/ago_widget" />
+        </receiver>
+        <receiver android:name=".LogWidget" android:exported="false" android:label="@string/w_log_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/log_widget" />
+        </receiver>
+        <receiver android:name=".WeekWidget" android:exported="false" android:label="@string/w_week_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/week_widget" />
+        </receiver>
+        <receiver android:name=".SleepButton" android:exported="false" android:label="@string/w_one_sleep_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/one_sleep_widget" />
+        </receiver>
+        <receiver android:name=".BreastButton" android:exported="false" android:label="@string/w_one_breast_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/one_breast_widget" />
+        </receiver>
+        <receiver android:name=".BottleButton" android:exported="false" android:label="@string/w_one_bottle_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/one_bottle_widget" />
+        </receiver>
+        <receiver android:name=".SolidButton" android:exported="false" android:label="@string/w_one_solid_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/one_solid_widget" />
+        </receiver>
+        <receiver android:name=".WetButton" android:exported="false" android:label="@string/w_one_wet_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/one_wet_widget" />
+        </receiver>
+        <receiver android:name=".DirtyButton" android:exported="false" android:label="@string/w_one_dirty_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/one_dirty_widget" />
+        </receiver>
     </application>
 </manifest>
